@@ -1,0 +1,1996 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>5教科バトル！ドロップ＆クイズ</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: "Inter", "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+    }
+    .glass-panel {
+      background: rgba(30, 41, 59, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      backdrop-filter: blur(10px);
+    }
+    .btn-touch {
+      transition: transform 0.06s ease, background-color 0.1s ease;
+      touch-action: manipulation;
+    }
+    .btn-touch:active {
+      transform: scale(0.93);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.88); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+    .animate-shake {
+      animation: shake 0.22s ease-in-out 2;
+    }
+    #qrContainer img, #qrContainer canvas {
+      margin: 0 auto;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-full w-full bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950">
+
+  <!-- ヘッダー -->
+  <header class="flex items-center justify-between px-3 py-1.5 bg-slate-900/90 border-b border-slate-800 shrink-0 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 text-white font-black text-sm shadow">Q</span>
+      <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">5教科バトル！ドロップ＆クイズ</h1>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btnRules" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+        ルール
+      </button>
+      <button id="btnSound" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition" aria-label="サウンド切り替え">
+        🔊 音ON
+      </button>
+      <button id="btnPause" type="button" class="hidden px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-600/90 hover:bg-amber-500 text-white transition">
+        ⏸ 停止
+      </button>
+    </div>
+  </header>
+
+  <!-- メインエリア -->
+  <main class="relative flex-1 flex flex-col items-center justify-center overflow-hidden p-1.5 sm:p-3">
+
+    <!-- タイトル / 設定画面 -->
+    <section id="screenTitle" class="w-full max-w-md glass-panel rounded-2xl p-4 sm:p-5 shadow-2xl animate-pop overflow-y-auto max-h-full">
+      <div class="text-center mb-3">
+        <h2 class="text-xl sm:text-2xl font-extrabold bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-transparent">
+          消して、解いて、送り込め！
+        </h2>
+        <p class="text-xs text-slate-300 mt-1">
+          同色をつなげて消去！<span class="text-amber-300 font-bold">消した色の教科</span>から4択クイズが発生！
+        </p>
+      </div>
+
+      <!-- 5色×5教科レジェンド -->
+      <div class="grid grid-cols-5 gap-1.5 mb-3.5">
+        <div class="flex flex-col items-center p-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40">
+          <span class="text-base leading-none">📕</span>
+          <span class="text-[11px] font-bold text-rose-300 mt-1">国語</span>
+        </div>
+        <div class="flex flex-col items-center p-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40">
+          <span class="text-base leading-none">🌍</span>
+          <span class="text-[11px] font-bold text-amber-300 mt-1">社会</span>
+        </div>
+        <div class="flex flex-col items-center p-1.5 rounded-xl bg-sky-500/15 border border-sky-500/40">
+          <span class="text-base leading-none">📐</span>
+          <span class="text-[11px] font-bold text-sky-300 mt-1">数学</span>
+        </div>
+        <div class="flex flex-col items-center p-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40">
+          <span class="text-base leading-none">🧪</span>
+          <span class="text-[11px] font-bold text-emerald-300 mt-1">理科</span>
+        </div>
+        <div class="flex flex-col items-center p-1.5 rounded-xl bg-violet-500/15 border border-violet-500/40">
+          <span class="text-base leading-none">🔤</span>
+          <span class="text-[11px] font-bold text-violet-300 mt-1">英語</span>
+        </div>
+      </div>
+
+      <!-- モード切り替えタブ -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/70 border border-slate-800 mb-3.5">
+        <button id="tabCpuMode" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-extrabold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 transition">
+          🤖 CPU対戦 (1人)
+        </button>
+        <button id="tabOnlineMode" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-extrabold text-slate-400 hover:text-white transition">
+          📱 2人オンライン対戦
+        </button>
+      </div>
+
+      <!-- 共通：自分の出題レベル -->
+      <div class="mb-3">
+        <label class="block text-xs font-bold text-slate-300 mb-1.5">あなたの出題レベル（2人対戦時は各自で選択OK）</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-level="elem" class="level-btn py-2 px-3 rounded-xl text-sm font-bold border-2 border-cyan-400 bg-cyan-500/20 text-white transition">
+            🎒 小学生レベル
+          </button>
+          <button type="button" data-level="jhs" class="level-btn py-2 px-3 rounded-xl text-sm font-bold border border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-800 transition">
+            🏫 中学生レベル
+          </button>
+        </div>
+      </div>
+
+      <!-- パネルA：CPU対戦設定 -->
+      <div id="panelCpuMode" class="space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="selectCpu" class="block text-xs font-bold text-slate-300 mb-1">CPUの強さ</label>
+            <select id="selectCpu" class="w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-cyan-400">
+              <option value="easy">やさしい（練習用）</option>
+              <option value="normal" selected>ふつう</option>
+              <option value="hard">つよい</option>
+            </select>
+          </div>
+          <div>
+            <label for="selectSpeed" class="block text-xs font-bold text-slate-300 mb-1">落下スピード</label>
+            <select id="selectSpeed" class="w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-cyan-400">
+              <option value="slow">ゆっくり</option>
+              <option value="normal" selected>ふつう</option>
+              <option value="fast">はやい</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="selectColorCount" class="block text-xs font-bold text-slate-300 mb-1">ブロック色数</label>
+            <select id="selectColorCount" class="w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-cyan-400">
+              <option value="4">4色（サクサク）</option>
+              <option value="5" selected>5色（5教科フル）</option>
+            </select>
+          </div>
+          <div>
+            <label for="selectMatchCount" class="block text-xs font-bold text-slate-300 mb-1">消える個数</label>
+            <select id="selectMatchCount" class="w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-cyan-400">
+              <option value="4" selected>4個つながり（標準）</option>
+              <option value="3">3個つながり（爽快）</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="btnStart" type="button" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-extrabold text-base shadow-lg shadow-cyan-500/25 active:scale-[0.98] transition">
+          CPU対戦スタート！
+        </button>
+      </div>
+
+      <!-- パネルB：2人オンライン対戦（QR・合言葉） -->
+      <div id="panelOnlineMode" class="hidden space-y-3">
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="selectOnlineSpeed" class="block text-[11px] font-bold text-slate-300 mb-1">スピード</label>
+            <select id="selectOnlineSpeed" class="w-full rounded-xl bg-slate-800 border border-slate-700 px-2 py-2 text-xs font-semibold text-white">
+              <option value="slow">ゆっくり</option>
+              <option value="normal" selected>ふつう</option>
+              <option value="fast">はやい</option>
+            </select>
+          </div>
+          <div>
+            <label for="selectOnlineColorCount" class="block text-[11px] font-bold text-slate-300 mb-1">色数</label>
+            <select id="selectOnlineColorCount" class="w-full rounded-xl bg-slate-800 border border-slate-700 px-2 py-2 text-xs font-semibold text-white">
+              <option value="4">4色</option>
+              <option value="5" selected>5色</option>
+            </select>
+          </div>
+          <div>
+            <label for="selectOnlineMatchCount" class="block text-[11px] font-bold text-slate-300 mb-1">消去数</label>
+            <select id="selectOnlineMatchCount" class="w-full rounded-xl bg-slate-800 border border-slate-700 px-2 py-2 text-xs font-semibold text-white">
+              <option value="4" selected>4個</option>
+              <option value="3">3個</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="btnCreateRoom" type="button" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 text-white font-extrabold text-sm shadow-lg active:scale-[0.98] transition">
+          🏠 部屋を作ってQRコードを出す（1P）
+        </button>
+
+        <div class="relative flex items-center py-1">
+          <div class="flex-grow border-t border-slate-700"></div>
+          <span class="flex-shrink mx-3 text-[11px] text-slate-400 font-bold">または合言葉で参加（2P）</span>
+          <div class="flex-grow border-t border-slate-700"></div>
+        </div>
+
+        <div class="flex gap-2">
+          <input id="inputRoomCode" type="text" maxlength="6" placeholder="6文字の合言葉" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-bold tracking-widest uppercase text-center text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400" />
+          <button id="btnJoinRoom" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm transition">
+            参加する
+          </button>
+        </div>
+
+        <p id="onlineStatusMsg" class="hidden text-center text-xs font-bold px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700"></p>
+      </div>
+
+      <p id="bestScoreText" class="text-center text-[11px] text-slate-400 mt-3">ベストスコア: 0</p>
+    </section>
+
+    <!-- 部屋待機モーダル（ホストQR表示 / ゲスト接続中） -->
+    <div id="modalLobby" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+      <div class="w-full max-w-sm glass-panel rounded-2xl p-5 text-center animate-pop">
+        <h3 id="lobbyTitle" class="text-lg font-extrabold mb-1">対戦相手を待っています…</h3>
+        <p id="lobbySubtitle" class="text-xs text-slate-300 mb-3">もう1台のスマホでQRコードを読み取るか、合言葉を入力してください</p>
+
+        <div id="qrBox" class="bg-white p-3 rounded-xl inline-block mb-3 shadow-lg">
+          <div id="qrContainer"></div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 mb-3">
+          <div class="text-[10px] text-slate-400 font-bold">合言葉（ルームコード）</div>
+          <div class="flex items-center justify-center gap-2 mt-0.5">
+            <span id="displayRoomCode" class="text-2xl font-black tracking-[0.2em] text-cyan-300">------</span>
+            <button id="btnCopyCode" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 border border-slate-600">
+              コピー
+            </button>
+          </div>
+        </div>
+
+        <p id="lobbyStatus" class="text-xs font-bold text-amber-300 mb-3">P2Pサーバーに接続中…</p>
+
+        <button id="btnCancelLobby" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-sm">
+          キャンセルして戻る
+        </button>
+      </div>
+    </div>
+
+    <!-- ゲーム画面 -->
+    <section id="screenGame" class="hidden w-full h-full max-w-3xl flex flex-col justify-between gap-1.5">
+
+      <!-- 上部ステータスバー -->
+      <div class="grid grid-cols-2 gap-2 shrink-0">
+        <!-- 自分ステータス -->
+        <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-bold text-cyan-300">YOU</span>
+              <span id="badgePlayerLevel" class="text-[10px] px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-500/30">小学生</span>
+            </div>
+            <div class="text-sm sm:text-base font-black tabular-nums" id="playerScore">0</div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] text-slate-400">予告ロック</div>
+            <div id="playerGarbage" class="text-xs sm:text-sm font-extrabold text-rose-400 tabular-nums">0</div>
+          </div>
+        </div>
+
+        <!-- 相手ステータス（CPU or 2P） -->
+        <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span id="opponentLabel" class="text-[11px] font-bold text-amber-300">CPU</span>
+              <span id="cpuStatusBadge" class="text-[10px] px-1.5 py-0.2 rounded bg-slate-700 text-slate-200">プレイ中</span>
+            </div>
+            <div class="text-sm sm:text-base font-black tabular-nums" id="cpuScore">0</div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] text-slate-400">予告ロック</div>
+            <div id="cpuGarbage" class="text-xs sm:text-sm font-extrabold text-amber-400 tabular-nums">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中央プレイエリア -->
+      <div class="relative flex-1 min-h-0 flex items-center justify-center gap-2 sm:gap-4">
+        <!-- 自分の盤面コンテナ -->
+        <div id="playerBoardWrap" class="relative h-full flex items-center justify-center">
+          <canvas id="playerCanvas" class="rounded-xl border-2 border-cyan-500/50 bg-slate-950 shadow-2xl"></canvas>
+          <div id="playerBanner" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 hidden px-3 py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs sm:text-sm shadow-lg whitespace-nowrap"></div>
+        </div>
+
+        <!-- 右サイドパネル（NEXT + 相手ミニ盤面） -->
+        <div class="flex flex-col justify-between h-full py-1 gap-2 shrink-0 w-24 sm:w-36">
+          <div class="glass-panel rounded-xl p-2 flex flex-col items-center">
+            <span class="text-[10px] font-bold text-slate-400 tracking-wider mb-1">NEXT</span>
+            <canvas id="nextCanvas" width="72" height="72" class="rounded-lg bg-slate-950/80 border border-slate-800"></canvas>
+          </div>
+
+          <div class="glass-panel rounded-xl p-1.5 sm:p-2 flex-1 min-h-0 flex flex-col items-center justify-center">
+            <span id="opponentBoardTitle" class="text-[10px] font-bold text-amber-300 mb-1">CPU盤面</span>
+            <div id="cpuBoardWrap" class="relative flex-1 min-h-0 w-full flex items-center justify-center">
+              <canvas id="cpuCanvas" class="rounded-lg border border-amber-500/40 bg-slate-950"></canvas>
+            </div>
+            <div id="cpuBanner" class="mt-1 text-[10px] font-bold text-amber-300 h-4 text-center truncate w-full"></div>
+          </div>
+        </div>
+
+        <!-- クイズオーバーレイ -->
+        <div id="quizOverlay" class="hidden absolute inset-0 z-30 flex items-center justify-center p-2 bg-slate-950/75 backdrop-blur-sm rounded-xl">
+          <div class="w-full max-w-sm glass-panel rounded-2xl p-3.5 sm:p-4 shadow-2xl border-2 border-indigo-400/60 animate-pop">
+            <div class="flex items-center justify-between mb-2">
+              <span id="quizSubjectBadge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-500 text-white">📕 国語</span>
+              <span id="quizAttackBadge" class="text-xs font-extrabold text-amber-300">正解でロック +4個！</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden mb-2.5">
+              <div id="quizTimerBar" class="h-full bg-gradient-to-r from-cyan-400 to-amber-400 transition-none" style="width:100%"></div>
+            </div>
+            <p id="quizQuestion" class="text-sm sm:text-base font-bold text-white leading-snug mb-3 min-h-[3rem]"></p>
+            <div id="quizChoices" class="grid grid-cols-1 gap-2"></div>
+            <div id="quizFeedback" class="hidden mt-2.5 text-center text-xs sm:text-sm font-extrabold py-1.5 rounded-lg"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下部タッチ操作ボタン -->
+      <div class="shrink-0 grid grid-cols-5 gap-1.5 sm:gap-2 pb-1">
+        <button id="ctrlLeft" type="button" class="btn-touch py-3 sm:py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-lg font-black text-white shadow">◀</button>
+        <button id="ctrlDown" type="button" class="btn-touch py-3 sm:py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-lg font-black text-white shadow">▼</button>
+        <button id="ctrlDrop" type="button" class="btn-touch py-3 sm:py-3.5 rounded-xl bg-indigo-700/80 hover:bg-indigo-600 border border-indigo-500/60 text-xs sm:text-sm font-black text-white shadow">⏬ 即落</button>
+        <button id="ctrlRight" type="button" class="btn-touch py-3 sm:py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-lg font-black text-white shadow">▶</button>
+        <button id="ctrlRotate" type="button" class="btn-touch py-3 sm:py-3.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 border border-cyan-400/60 text-base sm:text-lg font-black text-white shadow">↻ 回転</button>
+      </div>
+    </section>
+
+    <!-- 一時停止モーダル -->
+    <div id="modalPause" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div class="w-full max-w-xs glass-panel rounded-2xl p-5 text-center animate-pop">
+        <h3 class="text-lg font-extrabold mb-4">メニュー</h3>
+        <div class="space-y-2.5">
+          <button id="btnResume" type="button" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold">ゲームに戻る</button>
+          <button id="btnQuit" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold">タイトルへ戻る</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 勝敗結果モーダル -->
+    <div id="modalResult" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+      <div class="w-full max-w-sm glass-panel rounded-2xl p-5 text-center animate-pop">
+        <div id="resultBadge" class="inline-block px-3 py-1 rounded-full text-xs font-black mb-2"></div>
+        <h3 id="resultTitle" class="text-2xl font-black mb-3"></h3>
+        <div class="grid grid-cols-2 gap-2 text-left bg-slate-900/70 rounded-xl p-3 mb-4 text-xs">
+          <div>
+            <div class="text-slate-400">あなたのスコア</div>
+            <div id="resPlayerScore" class="text-base font-black text-cyan-300">0</div>
+          </div>
+          <div>
+            <div class="text-slate-400">クイズ正答率</div>
+            <div id="resQuizRate" class="text-base font-black text-emerald-300">-</div>
+          </div>
+          <div>
+            <div class="text-slate-400">最大連鎖</div>
+            <div id="resMaxChain" class="text-base font-black text-amber-300">0連鎖</div>
+          </div>
+          <div>
+            <div class="text-slate-400">送ったロック</div>
+            <div id="resSentGarbage" class="text-base font-black text-rose-300">0個</div>
+          </div>
+        </div>
+        <p id="rematchStatus" class="hidden text-xs font-bold text-amber-300 mb-3"></p>
+        <div class="flex gap-2">
+          <button id="btnRetry" type="button" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 text-white font-extrabold">もう1回！</button>
+          <button id="btnToTitle" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold">タイトルへ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ルール説明モーダル -->
+    <div id="modalRules" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+      <div class="w-full max-w-md glass-panel rounded-2xl p-5 animate-pop max-h-[85vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-extrabold">遊び方とルール</h3>
+          <button id="btnCloseRules" type="button" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+        </div>
+        <ul class="space-y-2.5 text-xs sm:text-sm text-slate-200 leading-relaxed">
+          <li><strong>1. 同色つなぎで消去：</strong>上から落ちる2個1組のブロックを動かし、同じ色を上下左右に指定個数（4個または3個）以上つなげると消えます。</li>
+          <li><strong>2. クイズ発動：</strong>ブロックを消すと、その一連の連鎖で一番多く消した色の教科から4択クイズが出題されます（連鎖や同時消しが多いほどロック数アップ！）。</li>
+          <li><strong>3. 正解でロック送信：</strong>10秒以内に正解すると、相手にロックブロックを送れます（不正解・時間切れは不発）。</li>
+          <li><strong>4. スマホ2台同期対戦：</strong>「2人オンライン対戦」から部屋を作るとQRコードと6文字の合言葉が表示されます。もう1台で読み取るか合言葉を入れるとリアルタイム対戦が始まります！</li>
+          <li><strong>5. 操作方法：</strong>PCは矢印キー（←→移動 / ↓加速 / ↑・X・Z回転 / Space即落、クイズは1〜4キーも可）、スマホは画面下のボタンで操作します。</li>
+        </ul>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ==========================================
+      // 1. 教科・色定義 & 問題バンク
+      // ==========================================
+      const COLORS = [
+        { id: 0, key: 'kokugo',  name: '国語', icon: '📕', hex: '#f43f5e', light: '#fda4af', dark: '#9f1239' },
+        { id: 1, key: 'shakai',  name: '社会', icon: '🌍', hex: '#f59e0b', light: '#fde68a', dark: '#92400e' },
+        { id: 2, key: 'sugaku',  name: '数学', icon: '📐', hex: '#0ea5e9', light: '#7dd3fc', dark: '#075985' },
+        { id: 3, key: 'rika',    name: '理科', icon: '🧪', hex: '#10b981', light: '#6ee7b7', dark: '#065f46' },
+        { id: 4, key: 'eigo',    name: '英語', icon: '🔤', hex: '#8b5cf6', light: '#c4b5fd', dark: '#5b21b6' }
+      ];
+      const GARBAGE_ID = 99;
+
+      const QUIZ_BANK = {
+        elem: {
+          kokugo: [
+            ['「犬も歩けば棒に当たる」の「棒」と同じ読みをする漢字は？', ['ぼう', 'もう', 'ぽう', 'とう'], 0],
+            ['「春」「夏」「秋」「冬」の中で、ことわざ「〇〇の夜長」に入るのは？', ['春', '夏', '秋', '冬'], 2],
+            ['反対の意味を表す言葉の組み合わせはどれ？', ['大きい・広い', '早い・遅い', '高い・遠い', '明るい・白い'], 1],
+            ['「走る」のていねいな言い方（敬語）として正しいものは？', ['お走りになる', '走られる', '走ります', 'どれも正しい'], 3],
+            ['「さるも木から〇〇〇」の空らんに入る言葉は？', ['落ちる', 'おりる', 'すべる', 'のぼる'], 0],
+            ['「きょうだい」を漢字で正しく書いたものはどれ？', ['兄第', '兄弟', '兄妹', '兄姉'], 1],
+            ['物語で、出来事が起きた「とき・ところ・登場人物」などをまとめた呼び方は？', ['場面の設定', 'クライマックス', 'あらすじ', '感想'], 0],
+            ['「石の上にも〇〇」に入ることわざの数字は？', ['一年', '三年', '五年', '十年'], 1],
+            ['「あつい」と読む漢字のうち、「気温が高い」という意味のものは？', ['厚い', '熱い', '暑い', '篤い'], 2],
+            ['主語と述語の関係が正しい文はどれ？', ['空が飛ぶ。', '花が咲く。', '本が読む。', '鉛筆が書く。'], 1]
+          ],
+          shakai: [
+            ['日本の首都はどこ？', ['大阪府', '京都府', '東京都', '神奈川県'], 2],
+            ['地図記号で「郵便局」を表すマークはどれ？', ['〒', '文', '⛨', '⛩'], 0],
+            ['日本で一番高い山は？', ['北岳', '阿蘇山', '富士山', '立山'], 2],
+            ['日本の4つの大きな島（本州・北海道・九州・四国）で一番面積が広いのは？', ['北海道', '本州', '九州', '四国'], 1],
+            ['昔の人が使っていた「土器」のうち、縄の模様がついているものは？', ['弥生土器', '縄文土器', '須恵器', '埴輪'], 1],
+            ['日本で一番長い川はどれ？', ['利根川', '石狩川', '信濃川', '筑後川'], 2],
+            ['ゴミを減らす「3R」に含まれないものはどれ？', ['リデュース', 'リユース', 'リサイクル', 'リセット'], 3],
+            ['消防署の電話番号はどれ？', ['110', '119', '118', '117'], 1],
+            ['日本の北にある都道府県は？', ['沖縄県', '北海道', '鹿児島県', '福岡県'], 1],
+            ['国会議事堂があるのは東京都の何区？', ['渋谷区', '新宿区', '千代田区', '港区'], 2]
+          ],
+          sugaku: [
+            ['8 × 7 の答えは？', ['54', '56', '58', '64'], 1],
+            ['1時間は何分？', ['30分', '60分', '100分', '120分'], 1],
+            ['三角形の3つの角の大きさをすべて足すと何度になる？', ['90度', '180度', '270度', '360度'], 1],
+            ['1km は何m？', ['10m', '100m', '1000m', '10000m'], 2],
+            ['0.5 を分数で表すとどれ？', ['1/5', '1/2', '2/5', '1/4'], 1],
+            ['たて 6cm、よこ 4cm の長方形の面積は？', ['10㎠', '20㎠', '24㎠', '28㎠'], 2],
+            ['1000円持って380円の本を買いました。おつりはいくら？', ['520円', '620円', '680円', '720円'], 1],
+            ['24 ÷ 6 の答えは？', ['3', '4', '5', '6'], 1],
+            ['円周率のおよその数として小学校でよく使うのは？', ['3.14', '2.14', '3.41', '1.41'], 0],
+            ['1から10までの整数の中で、偶数はいくつある？', ['4個', '5個', '6個', '10個'], 1]
+          ],
+          rika: [
+            ['植物が光を受けて養分（デンプン）を作るはたらきを何という？', ['蒸散', '呼吸', '光合成', '発芽'], 2],
+            ['水が沸騰して水蒸気に変わるときの温度はおよそ何度？', ['50℃', '80℃', '100℃', '120℃'], 2],
+            ['磁石の同じ極どうし（N極とN極）を近づけるとどうなる？', ['引き合う', 'しりぞけ合う', '何もしない', '熱くなる'], 1],
+            ['メダカのオスとメスを見分けるときに注目する場所は？', ['目の大きさ', 'せびれ・しりびれの形', 'ウロコの色', 'エラの動き'], 1],
+            ['太陽が沈む方角はどちら？', ['東', '西', '南', '北'], 1],
+            ['昆虫の「足」はぜんぶで何本ある？', ['4本', '6本', '8本', '10本'], 1],
+            ['空気中で一番多くふくまれている気体はどれ？', ['酸素', '二酸化炭素', '窒素', '水素'], 2],
+            ['てこのはたらきで、力を加える点のなまえは？', ['支点', '力点', '作用点', '中心点'], 1],
+            ['月の形が日によって変わって見える理由に関係しているのは？', ['月の大きさの変化', '太陽と月と地球の位置関係', '雲のかかり方', '地球の気温'], 1],
+            ['電気を通しやすいものはどれ？', ['木', 'ガラス', 'プラスチック', '銅'], 3]
+          ],
+          eigo: [
+            ['「りんご」を英語で言うと？', ['orange', 'apple', 'banana', 'grape'], 1],
+            ['「ありがとう」を英語で言うと？', ['Hello', 'Sorry', 'Thank you', 'Goodbye'], 2],
+            ['「月曜日」を英語で言うと？', ['Sunday', 'Monday', 'Friday', 'Tuesday'], 1],
+            ['数字の「12」を英語で言うと？', ['ten', 'eleven', 'twelve', 'twenty'], 2],
+            ['「青色」を英語で言うと？', ['red', 'blue', 'green', 'yellow'], 1],
+            ['「犬」の正しいスペルはどれ？', ['dog', 'bog', 'dug', 'dag'], 0],
+            ['「おはようございます」を英語で言うと？', ['Good night', 'Good morning', 'Good afternoon', 'Good bye'], 1],
+            ['「学校」を英語で言うと？', ['park', 'home', 'school', 'library'], 2],
+            ['「私は音楽が好きです」は英語で？', ['I play music.', 'I like music.', 'I have music.', 'I am music.'], 1],
+            ['「大きい」という意味の英単語はどれ？', ['small', 'long', 'big', 'short'], 2]
+          ]
+        },
+        jhs: {
+          kokugo: [
+            ['『枕草子』の作者は誰？', ['紫式部', '清少納言', '吉田兼好', '鴨長明'], 1],
+            ['「春はあけぼの」で始まる随筆は？', ['徒然草', '方丈記', '枕草子', '奥の細道'], 2],
+            ['漢字の造字法「象形」「指事」「会意」ともう1つは？', ['転注', '形声', '仮借', '音訓'], 1],
+            ['「推敲（すいこう）」の意味として正しいものは？', ['文章を何度も練り直すこと', '相手をほめること', '急いで書くこと', '本をたくさん読むこと'], 0],
+            ['文節どうしの関係で「花が／咲く」はどの関係？', ['修飾・被修飾', '主語・述語', '並立', '補助'], 1],
+            ['夏目漱石の作品はどれ？', ['走れメロス', '羅生門', '吾輩は猫である', '銀河鉄道の夜'], 2],
+            ['「五月雨（さみだれ）」とはいつの雨のこと？', ['春の嵐', '梅雨の雨', '秋の長雨', '冬のみぞれ'], 1],
+            ['四字熟語「一期一会」の意味は？', ['一生に一度の出会い', '毎日会うこと', '約束を破ること', 'お互いに助け合うこと'], 0],
+            ['古文で「いと」の意味として最も近いものは？', ['少し', 'とても', 'まったく', 'ときどき'], 1],
+            ['形容詞の言い切り（終止形）の語尾は？', ['「だ」', '「う」段', '「い」', '「ない」'], 2]
+          ],
+          shakai: [
+            ['1192年（または1185年）に開かれた幕府は？', ['室町幕府', '鎌倉幕府', '江戸幕府', '平氏政権'], 1],
+            ['日本国憲法の三大原則に含まれないものは？', ['国民主権', '基本的人権の尊重', '平和主義', '三権分立'], 3],
+            ['明治維新で「大政奉還」を行った江戸幕府第15代将軍は？', ['徳川家康', '徳川吉宗', '徳川慶喜', '徳川綱吉'], 2],
+            ['本初子午線（経度0度）が通っている都市は？', ['パリ', 'ロンドン', 'ニューヨーク', '東京'], 1],
+            ['日本列島を流れる暖流は「黒潮」ともう1つ何海流？', ['親潮', '対馬海流', 'リマン海流', '千島海流'], 1],
+            ['1600年に関ヶ原の戦いで勝利した人物は？', ['織田信長', '豊臣秀吉', '徳川家康', '石田三成'], 2],
+            ['日本の国会を構成する二院は「衆議院」と何？', ['貴族院', '参議院', '元老院', '最高裁判所'], 1],
+            ['世界の三大宗教に含まれないものは？', ['キリスト教', 'イスラム教', '仏教', 'ヒンドゥー教'], 3],
+            ['産業革命が最初に始まった国はどこ？', ['フランス', 'アメリカ', 'イギリス', 'ドイツ'], 2],
+            ['「需要」と「供給」が一致して決まる価格を何という？', ['独占価格', '均衡価格', '公共料金', '定価'], 1]
+          ],
+          sugaku: [
+            ['(-3) × (-5) の計算結果は？', ['-15', '-8', '8', '15'], 3],
+            ['方程式 2x + 3 = 11 の解 x は？', ['2', '3', '4', '5'], 2],
+            ['直角三角形の3辺の長さ a, b, c（cが斜辺）の関係は？', ['a+b=c', 'a²+b²=c²', 'ab=c²', '2a+2b=c'], 1],
+            ['√49 を簡単にした数は？', ['6', '7', '8', '24.5'], 1],
+            ['さいころを1回投げるとき、偶数の目が出る確率は？', ['1/6', '1/3', '1/2', '2/3'], 2],
+            ['一次関数 y = 3x - 2 の傾きはいくつ？', ['-2', '2', '3', '1'], 2],
+            ['多角形の外角の和は、何角形でも常に何度？', ['180度', '360度', '540度', '720度'], 1],
+            ['(x + 2)(x + 3) を展開すると？', ['x²+5x+6', 'x²+6x+5', 'x²+5x+5', 'x²+6'], 0],
+            ['連続する3つの整数の和は必ず何の倍数になる？', ['2の倍数', '3の倍数', '4の倍数', '5の倍数'], 1],
+            ['反比例のグラフはどんな形になる？', ['直線', '放物線', '双曲線', '円'], 2]
+          ],
+          rika: [
+            ['電流(I)・電圧(V)・抵抗(R)の関係を表す「オームの法則」は？', ['V = I × R', 'I = V × R', 'R = V × I', 'V = I + R'], 0],
+            ['水の電気分解で、陰極（－極）から発生する気体は？', ['酸素', '水素', '二酸化炭素', '塩素'], 1],
+            ['酸性の水溶液にBTB溶液を加えると何色になる？', ['青色', '緑色', '黄色', '赤色'], 2],
+            ['地震で最初に届く小さなゆれ（P波）によるゆれを何という？', ['主要動', '初期微動', '余震', '震源'], 1],
+            ['植物の細胞にあって、動物の細胞にはないものは？', ['核', '細胞膜', '細胞壁・葉緑体', '細胞質'], 2],
+            ['化学式「H₂O」が表す物質は？', ['酸素', '二酸化炭素', 'アンモニア', '水'], 3],
+            ['音の「高さ」は何によって決まる？', ['振幅（振れ幅）', '振動数（周波数）', '音の速さ', '空気の重さ'], 1],
+            ['血液中で酸素を運ぶはたらきをする成分は？', ['白血球', '赤血球', '血小板', '血しょう'], 1],
+            ['飽和水蒸気量と気温の関係で、気温が下がると飽和水蒸気量は？', ['増える', '減る', '変わらない', '0になる'], 1],
+            ['力の大きさの単位として使われる記号は？', ['J（ジュール）', 'W（ワット）', 'N（ニュートン）', 'Pa（パスカル）'], 2]
+          ],
+          eigo: [
+            ['"go" の過去形はどれ？', ['goed', 'gone', 'went', 'going'], 2],
+            ['「〜しなければならない」を表す助動詞はどれ？', ['can', 'will', 'must', 'may'], 2],
+            ['比較級で "good" を「より良い」に変化させると？', ['gooder', 'more good', 'better', 'best'], 2],
+            ['「私は昨日テニスをしました」の正しい英文は？', ['I play tennis yesterday.', 'I played tennis yesterday.', 'I playing tennis yesterday.', 'I am play tennis yesterday.'], 1],
+            ['受け身（受動態）の基本の形はどれ？', ['be動詞 + 過去分詞', 'have + 過去分詞', 'be動詞 + 動詞の原形', 'will + 動詞の原形'], 0],
+            ['疑問詞 "Which" の意味は？', ['誰', 'いつ', 'どれ・どちら', 'なぜ'], 2],
+            ['"enjoy" の後ろに動詞を続けるときの正しい形は？', ['enjoy to play', 'enjoy playing', 'enjoy played', 'enjoy play'], 1],
+            ['「〜するつもりです」を表す表現は？', ['be going to', 'used to', 'have to', 'want to'], 0],
+            ['"library" の意味は？', ['書店', '図書館', '美術館', '病院'], 1],
+            ['現在完了形の基本の形はどれ？', ['be動詞 + -ing', 'have/has + 過去分詞', 'do/does + 原形', 'had + 原形'], 1]
+          ]
+        }
+      };
+
+      // ==========================================
+      // 2. サウンドエンジン (Web Audio API)
+      // ==========================================
+      class SoundFX {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+        }
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        tone(freq, dur = 0.08, type = 'sine', vol = 0.12, slideTo = null) {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+        }
+        move() { this.tone(320, 0.04, 'triangle', 0.06); }
+        rotate() { this.tone(460, 0.05, 'sine', 0.08, 560); }
+        land() { this.tone(160, 0.06, 'sine', 0.08, 110); }
+        clear(chain) {
+          const base = 440 * Math.pow(1.122, Math.min(chain - 1, 8));
+          this.tone(base, 0.14, 'triangle', 0.14, base * 1.25);
+        }
+        quizStart() {
+          this.tone(523, 0.09, 'sine', 0.12);
+          setTimeout(() => this.tone(659, 0.11, 'sine', 0.12), 70);
+        }
+        correct() {
+          this.tone(587, 0.09, 'triangle', 0.14);
+          setTimeout(() => this.tone(880, 0.18, 'triangle', 0.15), 80);
+        }
+        wrong() {
+          this.tone(220, 0.14, 'sawtooth', 0.09, 150);
+          setTimeout(() => this.tone(150, 0.2, 'sawtooth', 0.09, 110), 120);
+        }
+        garbageHit() { this.tone(120, 0.16, 'square', 0.09, 70); }
+        win() {
+          [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.18, 'triangle', 0.14), i * 90));
+        }
+        lose() {
+          [392, 349, 311, 261].forEach((f, i) => setTimeout(() => this.tone(f, 0.2, 'sawtooth', 0.08), i * 110));
+        }
+      }
+      const sfx = new SoundFX();
+
+      // ==========================================
+      // 3. パズル盤面クラス
+      // ==========================================
+      const COLS = 6;
+      const ROWS = 13;
+
+      let selectedLevel = 'elem';
+      let cpuDifficulty = 'normal';
+      let dropSpeedSetting = 'normal';
+      let activeColorIds = [0, 1, 2, 3, 4];
+      let clearThreshold = 4;
+
+      class PuzzleBoard {
+        constructor(isCpu = false) {
+          this.isCpu = isCpu;
+          this.reset();
+        }
+        reset() {
+          this.grid = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+          this.score = 0;
+          this.pendingGarbage = 0;
+          this.maxChain = 0;
+          this.sentGarbage = 0;
+          this.dead = false;
+          this.state = 'FALLING';
+          this.resolvePhase = null;
+          this.phaseTimer = 0;
+          this.chainCount = 0;
+          this.chainStats = {};
+          this.lastClearedColor = null;
+          this.poppingCells = [];
+          this.nextPair = this.randomPair();
+          this.active = null;
+          this.dropTimer = 0;
+          this.cpuPlan = null;
+          this.cpuActionTimer = 0;
+          this.spawnPair();
+        }
+        randomColor() {
+          return activeColorIds[Math.floor(Math.random() * activeColorIds.length)];
+        }
+        randomPair() {
+          return { a: this.randomColor(), b: this.randomColor() };
+        }
+        spawnPair() {
+          if (this.grid[1][2] !== null) {
+            this.dead = true;
+            this.state = 'DEAD';
+            return false;
+          }
+          this.active = {
+            x: 2,
+            y: 1,
+            dir: 0,
+            a: this.nextPair.a,
+            b: this.nextPair.b
+          };
+          this.nextPair = this.randomPair();
+          this.dropTimer = 0;
+          if (this.isCpu) this.computeCpuPlan();
+          return true;
+        }
+        getSubPos(x = this.active.x, y = this.active.y, dir = this.active.dir) {
+          const dx = [0, 1, 0, -1][dir];
+          const dy = [-1, 0, 1, 0][dir];
+          return { x: x + dx, y: y + dy };
+        }
+        canPlace(x, y, dir) {
+          if (x < 0 || x >= COLS || y >= ROWS) return false;
+          if (y >= 0 && this.grid[y][x] !== null) return false;
+          const sub = this.getSubPos(x, y, dir);
+          if (sub.x < 0 || sub.x >= COLS || sub.y >= ROWS) return false;
+          if (sub.y >= 0 && this.grid[sub.y][sub.x] !== null) return false;
+          return true;
+        }
+        move(dx) {
+          if (this.state !== 'FALLING' || !this.active) return false;
+          if (this.canPlace(this.active.x + dx, this.active.y, this.active.dir)) {
+            this.active.x += dx;
+            if (!this.isCpu) sfx.move();
+            return true;
+          }
+          return false;
+        }
+        rotate(delta = 1) {
+          if (this.state !== 'FALLING' || !this.active) return false;
+          const nd = (this.active.dir + delta + 4) % 4;
+          const kicks = [0, -1, 1];
+          for (const kx of kicks) {
+            if (this.canPlace(this.active.x + kx, this.active.y, nd)) {
+              this.active.x += kx;
+              this.active.dir = nd;
+              if (!this.isCpu) sfx.rotate();
+              return true;
+            }
+          }
+          if (this.canPlace(this.active.x, this.active.y - 1, nd)) {
+            this.active.y -= 1;
+            this.active.dir = nd;
+            if (!this.isCpu) sfx.rotate();
+            return true;
+          }
+          return false;
+        }
+        softDrop() {
+          if (this.state !== 'FALLING' || !this.active) return false;
+          if (this.canPlace(this.active.x, this.active.y + 1, this.active.dir)) {
+            this.active.y += 1;
+            this.score += 1;
+            this.dropTimer = 0;
+            return true;
+          }
+          return false;
+        }
+        hardDrop() {
+          if (this.state !== 'FALLING' || !this.active) return;
+          let dropped = 0;
+          while (this.canPlace(this.active.x, this.active.y + 1, this.active.dir)) {
+            this.active.y += 1;
+            dropped++;
+          }
+          this.score += dropped * 2;
+          this.lockActive();
+        }
+        lockActive() {
+          if (!this.active) return;
+          const sub = this.getSubPos();
+          if (this.active.y >= 0 && this.active.y < ROWS) this.grid[this.active.y][this.active.x] = this.active.a;
+          if (sub.y >= 0 && sub.y < ROWS) this.grid[sub.y][sub.x] = this.active.b;
+          this.active = null;
+          if (!this.isCpu) sfx.land();
+          this.startResolving();
+        }
+        startResolving() {
+          this.state = 'RESOLVING';
+          this.resolvePhase = 'GRAVITY';
+          this.phaseTimer = 0;
+          this.chainCount = 0;
+          this.chainStats = {};
+          this.lastClearedColor = null;
+          this.poppingCells = [];
+          this.applyGravityInstant();
+        }
+        applyGravityInstant() {
+          let moved = false;
+          for (let c = 0; c < COLS; c++) {
+            let write = ROWS - 1;
+            for (let r = ROWS - 1; r >= 0; r--) {
+              if (this.grid[r][c] !== null) {
+                if (r !== write) {
+                  this.grid[write][c] = this.grid[r][c];
+                  this.grid[r][c] = null;
+                  moved = true;
+                }
+                write--;
+              }
+            }
+          }
+          return moved;
+        }
+        findMatches() {
+          const visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+          const toPop = [];
+          const colorCounts = {};
+          const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+
+          for (let r = 1; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const color = this.grid[r][c];
+              if (color === null || color === GARBAGE_ID || visited[r][c]) continue;
+              const queue = [[r, c]];
+              const group = [];
+              visited[r][c] = true;
+              while (queue.length > 0) {
+                const [cr, cc] = queue.shift();
+                group.push([cr, cc]);
+                for (const [dr, dc] of dirs) {
+                  const nr = cr + dr, nc = cc + dc;
+                  if (nr >= 1 && nr < ROWS && nc >= 0 && nc < COLS && !visited[nr][nc] && this.grid[nr][nc] === color) {
+                    visited[nr][nc] = true;
+                    queue.push([nr, nc]);
+                  }
+                }
+              }
+              if (group.length >= clearThreshold) {
+                colorCounts[color] = (colorCounts[color] || 0) + group.length;
+                for (const cell of group) toPop.push(cell);
+              }
+            }
+          }
+
+          if (toPop.length > 0) {
+            const garbageSet = new Set();
+            for (const [r, c] of toPop) {
+              for (const [dr, dc] of dirs) {
+                const nr = r + dr, nc = c + dc;
+                if (nr >= 1 && nr < ROWS && nc >= 0 && nc < COLS && this.grid[nr][nc] === GARBAGE_ID) {
+                  garbageSet.add(`${nr},${nc}`);
+                }
+              }
+            }
+            for (const key of garbageSet) {
+              const [gr, gc] = key.split(',').map(Number);
+              toPop.push([gr, gc]);
+            }
+          }
+          return { toPop, colorCounts };
+        }
+        dropPendingGarbage() {
+          if (this.pendingGarbage <= 0) return 0;
+          const amount = Math.min(this.pendingGarbage, 30);
+          this.pendingGarbage -= amount;
+          const fullRows = Math.floor(amount / COLS);
+          const rem = amount % COLS;
+
+          for (let i = 0; i < fullRows; i++) {
+            for (let c = 0; c < COLS; c++) this.dropOneGarbageInCol(c);
+          }
+          if (rem > 0) {
+            const cols = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5).slice(0, rem);
+            for (const c of cols) this.dropOneGarbageInCol(c);
+          }
+          if (!this.isCpu) sfx.garbageHit();
+          return amount;
+        }
+        dropOneGarbageInCol(c) {
+          for (let r = ROWS - 1; r >= 0; r--) {
+            if (this.grid[r][c] === null) {
+              this.grid[r][c] = GARBAGE_ID;
+              return;
+            }
+          }
+        }
+        computeCpuPlan() {
+          let bestScore = -1e9;
+          let bestX = 2;
+          let bestDir = 0;
+          for (let dir = 0; dir < 4; dir++) {
+            for (let x = 0; x < COLS; x++) {
+              const sub = this.getSubPos(x, 1, dir);
+              if (sub.x < 0 || sub.x >= COLS) continue;
+              const sim = this.grid.map(row => row.slice());
+              const dropCol = (col, val) => {
+                for (let r = ROWS - 1; r >= 1; r--) {
+                  if (sim[r][col] === null) { sim[r][col] = val; return r; }
+                }
+                return -1;
+              };
+              let rA, rB;
+              if (dir === 2) {
+                rB = dropCol(sub.x, this.active.b);
+                rA = dropCol(x, this.active.a);
+              } else {
+                rA = dropCol(x, this.active.a);
+                rB = dropCol(sub.x, this.active.b);
+              }
+              if (rA < 1 || rB < 1) continue;
+
+              let evalScore = 0;
+              evalScore -= (ROWS - rA) * 1.5 + (ROWS - rB) * 1.5;
+              if (x === 2 && rA <= 3) evalScore -= 40;
+              const checkAdj = (r, c, color) => {
+                let adj = 0;
+                [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dr, dc]) => {
+                  const nr = r + dr, nc = c + dc;
+                  if (nr >= 1 && nr < ROWS && nc >= 0 && nc < COLS && sim[nr][nc] === color) adj++;
+                });
+                return adj;
+              };
+              evalScore += checkAdj(rA, x, this.active.a) * 12;
+              evalScore += checkAdj(rB, sub.x, this.active.b) * 12;
+              const noise = cpuDifficulty === 'easy' ? 28 : cpuDifficulty === 'normal' ? 12 : 3;
+              evalScore += Math.random() * noise;
+              if (evalScore > bestScore) {
+                bestScore = evalScore;
+                bestX = x;
+                bestDir = dir;
+              }
+            }
+          }
+          this.cpuPlan = { x: bestX, dir: bestDir };
+          this.cpuActionTimer = 0;
+        }
+      }
+
+      // ==========================================
+      // 4. オンライン同期マネージャー (PeerJS + QR)
+      // ==========================================
+      const PEER_PREFIX = 'dqb2026-';
+      let gameMode = 'cpu'; // 'cpu' | 'online'
+      let peer = null;
+      let conn = null;
+      let isHost = false;
+      let currentRoomCode = '';
+      let syncTimer = 0;
+      let myRematchReady = false;
+      let oppRematchReady = false;
+
+      // オンライン相手用表示盤面（自分のクライアントでは描画データを受け取る）
+      const remoteBoard = new PuzzleBoard(false);
+      remoteBoard.active = null;
+
+      function generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        return code;
+      }
+
+      function cleanupNetwork() {
+        if (conn) {
+          try { conn.close(); } catch (e) {}
+          conn = null;
+        }
+        if (peer) {
+          try { peer.destroy(); } catch (e) {}
+          peer = null;
+        }
+        myRematchReady = false;
+        oppRematchReady = false;
+      }
+
+      function showOnlineStatus(msg, isError = false) {
+        const el = document.getElementById('onlineStatusMsg');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        el.className = isError
+          ? 'text-center text-xs font-bold px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-500/50 text-rose-300'
+          : 'text-center text-xs font-bold px-3 py-2 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-cyan-200';
+      }
+
+      function buildShareUrl(code) {
+        const loc = window.location;
+        if (loc.protocol === 'http:' || loc.protocol === 'https:') {
+          return `${loc.origin}${loc.pathname}?room=${code}`;
+        }
+        return code;
+      }
+
+      function renderQrCode(text) {
+        const container = document.getElementById('qrContainer');
+        container.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+          new QRCode(container, {
+            text,
+            width: 156,
+            height: 156,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M
+          });
+        } else {
+          container.innerHTML = '<div class="text-xs text-slate-800 font-bold p-4">合言葉を入力して参加してください</div>';
+        }
+      }
+
+      function createOnlineRoom() {
+        if (typeof Peer === 'undefined') {
+          showOnlineStatus('通信ライブラリの読み込みに失敗しました。ネット接続を確認してください。', true);
+          return;
+        }
+        cleanupNetwork();
+        isHost = true;
+        currentRoomCode = generateRoomCode();
+
+        document.getElementById('lobbyTitle').textContent = '対戦相手を待っています…';
+        document.getElementById('lobbySubtitle').textContent = 'もう1台のスマホでQRコードを読み取るか、合言葉を入力してください';
+        document.getElementById('qrBox').classList.remove('hidden');
+        document.getElementById('displayRoomCode').textContent = currentRoomCode;
+        document.getElementById('lobbyStatus').textContent = '部屋を作成中…';
+        renderQrCode(buildShareUrl(currentRoomCode));
+        document.getElementById('modalLobby').classList.remove('hidden');
+
+        try {
+          peer = new Peer(PEER_PREFIX + currentRoomCode);
+        } catch (err) {
+          document.getElementById('modalLobby').classList.add('hidden');
+          showOnlineStatus('通信の初期化に失敗しました。', true);
+          return;
+        }
+
+        peer.on('open', () => {
+          document.getElementById('lobbyStatus').textContent = '待機中（相手の参加を待っています）';
+        });
+
+        peer.on('connection', (incomingConn) => {
+          if (conn) {
+            incomingConn.close();
+            return;
+          }
+          conn = incomingConn;
+          setupConnectionHandlers();
+        });
+
+        peer.on('error', (err) => {
+          document.getElementById('lobbyStatus').textContent = `通信エラー: ${err.type || '接続できませんでした'}`;
+        });
+      }
+
+      function joinOnlineRoom(codeRaw) {
+        const code = (codeRaw || '').trim().toUpperCase();
+        if (code.length < 4) {
+          showOnlineStatus('合言葉（6文字）を入力してください。', true);
+          return;
+        }
+        if (typeof Peer === 'undefined') {
+          showOnlineStatus('通信ライブラリの読み込みに失敗しました。', true);
+          return;
+        }
+        cleanupNetwork();
+        isHost = false;
+        currentRoomCode = code;
+
+        document.getElementById('lobbyTitle').textContent = '部屋に接続中…';
+        document.getElementById('lobbySubtitle').textContent = `合言葉 ${code} の部屋へ接続しています`;
+        document.getElementById('qrBox').classList.add('hidden');
+        document.getElementById('displayRoomCode').textContent = code;
+        document.getElementById('lobbyStatus').textContent = '相手を探しています…';
+        document.getElementById('modalLobby').classList.remove('hidden');
+
+        try {
+          peer = new Peer();
+        } catch (err) {
+          document.getElementById('modalLobby').classList.add('hidden');
+          showOnlineStatus('通信の初期化に失敗しました。', true);
+          return;
+        }
+
+        peer.on('open', () => {
+          conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+          setupConnectionHandlers();
+        });
+
+        peer.on('error', (err) => {
+          document.getElementById('lobbyStatus').textContent =
+            err.type === 'peer-unavailable' ? '部屋が見つかりませんでした。合言葉を確認してください。' : `接続エラー: ${err.type || '失敗'}`;
+        });
+      }
+
+      function setupConnectionHandlers() {
+        if (!conn) return;
+        conn.on('open', () => {
+          if (isHost) {
+            sendHostInitAndStart();
+          } else {
+            document.getElementById('lobbyStatus').textContent = '接続完了！ゲーム開始を待っています…';
+            conn.send({ type: 'JOIN_INFO', level: selectedLevel });
+          }
+        });
+
+        conn.on('data', (msg) => {
+          if (!msg || typeof msg !== 'object') return;
+          switch (msg.type) {
+            case 'INIT':
+              // ゲストがホストのルールを受信して開始
+              dropSpeedSetting = msg.speed;
+              clearThreshold = msg.matchCount;
+              activeColorIds = msg.activeColorIds;
+              document.getElementById('modalLobby').classList.add('hidden');
+              document.getElementById('modalResult').classList.add('hidden');
+              startGame('online', msg.hostLevel);
+              break;
+
+            case 'JOIN_INFO':
+              // ホスト側が相手レベル表記を更新
+              document.getElementById('opponentLabel').textContent = `2P (${msg.level === 'elem' ? '小' : '中'})`;
+              break;
+
+            case 'STATE':
+              remoteBoard.grid = msg.grid;
+              remoteBoard.active = msg.active;
+              remoteBoard.score = msg.score;
+              remoteBoard.pendingGarbage = msg.pendingGarbage;
+              remoteBoard.state = msg.state;
+              document.getElementById('cpuScore').textContent = msg.score.toLocaleString();
+              document.getElementById('cpuGarbage').textContent = msg.pendingGarbage;
+              const badge = document.getElementById('cpuStatusBadge');
+              if (msg.state === 'QUIZ') {
+                badge.textContent = 'クイズ中…';
+                badge.className = 'text-[10px] px-1.5 py-0.2 rounded bg-amber-500/30 text-amber-200 border border-amber-400/40';
+              } else {
+                badge.textContent = 'プレイ中';
+                badge.className = 'text-[10px] px-1.5 py-0.2 rounded bg-slate-700 text-slate-200';
+              }
+              if (msg.banner) {
+                document.getElementById('cpuBanner').textContent = msg.banner;
+              }
+              break;
+
+            case 'ATTACK':
+              if (gameRunning && msg.amount > 0) {
+                playerBoard.pendingGarbage += msg.amount;
+                document.getElementById('cpuBanner').textContent = `ロック+${msg.amount}送信！`;
+                updateHUD();
+              }
+              break;
+
+            case 'GAMEOVER':
+              if (gameRunning) {
+                finishGame(true);
+              }
+              break;
+
+            case 'REMATCH':
+              oppRematchReady = true;
+              updateRematchUI();
+              if (isHost && myRematchReady && oppRematchReady) {
+                myRematchReady = false;
+                oppRematchReady = false;
+                sendHostInitAndStart();
+              }
+              break;
+          }
+        });
+
+        conn.on('close', () => {
+          if (gameRunning) {
+            finishGame(true, '相手との接続が切れました');
+          } else {
+            document.getElementById('lobbyStatus').textContent = '相手が切断しました。';
+          }
+        });
+      }
+
+      function sendHostInitAndStart() {
+        const speed = document.getElementById('selectOnlineSpeed').value;
+        const colorCount = Number(document.getElementById('selectOnlineColorCount').value);
+        const matchCount = Number(document.getElementById('selectOnlineMatchCount').value);
+        const colors = colorCount === 4
+          ? [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5).slice(0, 4).sort((a, b) => a - b)
+          : [0, 1, 2, 3, 4];
+
+        dropSpeedSetting = speed;
+        clearThreshold = matchCount;
+        activeColorIds = colors;
+
+        if (conn && conn.open) {
+          conn.send({
+            type: 'INIT',
+            speed,
+            colorCount,
+            matchCount,
+            activeColorIds: colors,
+            hostLevel: selectedLevel
+          });
+        }
+        document.getElementById('modalLobby').classList.add('hidden');
+        document.getElementById('modalResult').classList.add('hidden');
+        startGame('online');
+      }
+
+      function sendOnlineState(banner = '') {
+        if (gameMode !== 'online' || !conn || !conn.open) return;
+        conn.send({
+          type: 'STATE',
+          grid: playerBoard.grid,
+          active: playerBoard.active,
+          score: playerBoard.score,
+          pendingGarbage: playerBoard.pendingGarbage,
+          state: playerBoard.state,
+          banner
+        });
+      }
+
+      function updateRematchUI() {
+        const el = document.getElementById('rematchStatus');
+        if (gameMode !== 'online') {
+          el.classList.add('hidden');
+          return;
+        }
+        el.classList.remove('hidden');
+        if (myRematchReady && !oppRematchReady) {
+          el.textContent = '相手の「もう1回！」を待っています…';
+        } else if (!myRematchReady && oppRematchReady) {
+          el.textContent = '相手が再戦を希望しています！「もう1回！」で開始';
+        } else {
+          el.classList.add('hidden');
+        }
+      }
+
+      // ==========================================
+      // 5. ゲーム進行＆描画コントローラ
+      // ==========================================
+      const playerBoard = new PuzzleBoard(false);
+      const cpuBoard = new PuzzleBoard(true);
+
+      let gameRunning = false;
+      let isPaused = false;
+      let rafId = null;
+      let lastTime = 0;
+
+      let quizCorrectCount = 0;
+      let quizTotalCount = 0;
+      let activeQuiz = null;
+      let cpuQuizTimer = 0;
+      let cpuPendingAttack = 0;
+      let usedQuestions = new Set();
+
+      const screenTitle = document.getElementById('screenTitle');
+      const screenGame = document.getElementById('screenGame');
+      const btnStart = document.getElementById('btnStart');
+      const btnSound = document.getElementById('btnSound');
+      const btnPause = document.getElementById('btnPause');
+      const btnRules = document.getElementById('btnRules');
+      const btnCloseRules = document.getElementById('btnCloseRules');
+      const modalRules = document.getElementById('modalRules');
+      const modalPause = document.getElementById('modalPause');
+      const modalResult = document.getElementById('modalResult');
+      const quizOverlay = document.getElementById('quizOverlay');
+
+      const playerCanvas = document.getElementById('playerCanvas');
+      const pCtx = playerCanvas.getContext('2d');
+      const cpuCanvas = document.getElementById('cpuCanvas');
+      const cCtx = cpuCanvas.getContext('2d');
+      const nextCanvas = document.getElementById('nextCanvas');
+      const nCtx = nextCanvas.getContext('2d');
+
+      let bestScore = 0;
+      try {
+        bestScore = Number(localStorage.getItem('dropQuizBestScore') || 0);
+      } catch (e) {}
+      document.getElementById('bestScoreText').textContent = `ベストスコア: ${bestScore.toLocaleString()}`;
+
+      // モードタブ切り替え
+      const tabCpuMode = document.getElementById('tabCpuMode');
+      const tabOnlineMode = document.getElementById('tabOnlineMode');
+      const panelCpuMode = document.getElementById('panelCpuMode');
+      const panelOnlineMode = document.getElementById('panelOnlineMode');
+
+      function switchTab(mode) {
+        const isCpuTab = mode === 'cpu';
+        tabCpuMode.className = isCpuTab
+          ? 'py-2 rounded-lg text-xs sm:text-sm font-extrabold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 transition'
+          : 'py-2 rounded-lg text-xs sm:text-sm font-extrabold text-slate-400 hover:text-white transition';
+        tabOnlineMode.className = !isCpuTab
+          ? 'py-2 rounded-lg text-xs sm:text-sm font-extrabold bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 transition'
+          : 'py-2 rounded-lg text-xs sm:text-sm font-extrabold text-slate-400 hover:text-white transition';
+        panelCpuMode.classList.toggle('hidden', !isCpuTab);
+        panelOnlineMode.classList.toggle('hidden', isCpuTab);
+      }
+      tabCpuMode.addEventListener('click', () => switchTab('cpu'));
+      tabOnlineMode.addEventListener('click', () => switchTab('online'));
+
+      document.querySelectorAll('.level-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedLevel = btn.dataset.level;
+          document.querySelectorAll('.level-btn').forEach(b => {
+            const active = b.dataset.level === selectedLevel;
+            b.className = active
+              ? 'level-btn py-2 px-3 rounded-xl text-sm font-bold border-2 border-cyan-400 bg-cyan-500/20 text-white transition'
+              : 'level-btn py-2 px-3 rounded-xl text-sm font-bold border border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-800 transition';
+          });
+        });
+      });
+
+      btnSound.addEventListener('click', () => {
+        sfx.enabled = !sfx.enabled;
+        btnSound.textContent = sfx.enabled ? '🔊 音ON' : '🔇 音OFF';
+      });
+
+      btnRules.addEventListener('click', () => modalRules.classList.remove('hidden'));
+      btnCloseRules.addEventListener('click', () => modalRules.classList.add('hidden'));
+
+      btnPause.addEventListener('click', () => {
+        if (!gameRunning) return;
+        if (gameMode === 'cpu') isPaused = true;
+        modalPause.classList.remove('hidden');
+      });
+      document.getElementById('btnResume').addEventListener('click', () => {
+        isPaused = false;
+        lastTime = performance.now();
+        modalPause.classList.add('hidden');
+      });
+      document.getElementById('btnQuit').addEventListener('click', () => {
+        stopGame();
+        cleanupNetwork();
+        modalPause.classList.add('hidden');
+        screenGame.classList.add('hidden');
+        screenTitle.classList.remove('hidden');
+        btnPause.classList.add('hidden');
+      });
+
+      document.getElementById('btnCreateRoom').addEventListener('click', () => {
+        sfx.init();
+        createOnlineRoom();
+      });
+      document.getElementById('btnJoinRoom').addEventListener('click', () => {
+        sfx.init();
+        joinOnlineRoom(document.getElementById('inputRoomCode').value);
+      });
+      document.getElementById('btnCancelLobby').addEventListener('click', () => {
+        cleanupNetwork();
+        document.getElementById('modalLobby').classList.add('hidden');
+      });
+      document.getElementById('btnCopyCode').addEventListener('click', () => {
+        const txt = currentRoomCode;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).catch(() => {});
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = txt;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+        document.getElementById('btnCopyCode').textContent = 'コピー済';
+        setTimeout(() => { document.getElementById('btnCopyCode').textContent = 'コピー'; }, 1500);
+      });
+
+      document.getElementById('btnRetry').addEventListener('click', () => {
+        if (gameMode === 'cpu') {
+          modalResult.classList.add('hidden');
+          startGame('cpu');
+        } else if (conn && conn.open) {
+          myRematchReady = true;
+          conn.send({ type: 'REMATCH' });
+          updateRematchUI();
+          if (isHost && myRematchReady && oppRematchReady) {
+            myRematchReady = false;
+            oppRematchReady = false;
+            sendHostInitAndStart();
+          }
+        }
+      });
+      document.getElementById('btnToTitle').addEventListener('click', () => {
+        cleanupNetwork();
+        modalResult.classList.add('hidden');
+        screenGame.classList.add('hidden');
+        screenTitle.classList.remove('hidden');
+        btnPause.classList.add('hidden');
+      });
+
+      btnStart.addEventListener('click', () => {
+        sfx.init();
+        startGame('cpu');
+      });
+
+      // URLパラメータ ?room=XXXXXX からの自動参加準備
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const roomParam = params.get('room');
+        if (roomParam) {
+          switchTab('online');
+          document.getElementById('inputRoomCode').value = roomParam.toUpperCase().slice(0, 6);
+          showOnlineStatus(`合言葉「${roomParam.toUpperCase()}」がセットされました。レベルを選んで「参加する」を押してください！`);
+        }
+      } catch (e) {}
+
+      function resizeCanvases() {
+        const pWrap = document.getElementById('playerBoardWrap');
+        const cWrap = document.getElementById('cpuBoardWrap');
+        if (!pWrap || !cWrap) return;
+
+        const maxH = Math.max(220, pWrap.clientHeight - 6);
+        const maxW = Math.max(140, pWrap.parentElement.clientWidth - (window.innerWidth < 640 ? 112 : 168));
+        const cellP = Math.floor(Math.min(maxH / 12, maxW / 6));
+        playerCanvas.width = Math.max(120, cellP * COLS);
+        playerCanvas.height = Math.max(240, cellP * (ROWS - 1));
+
+        const cMaxH = Math.max(120, cWrap.clientHeight - 4);
+        const cMaxW = Math.max(66, cWrap.clientWidth - 4);
+        const cellC = Math.floor(Math.min(cMaxH / 12, cMaxW / 6));
+        cpuCanvas.width = Math.max(60, cellC * COLS);
+        cpuCanvas.height = Math.max(120, cellC * (ROWS - 1));
+      }
+      window.addEventListener('resize', () => {
+        if (gameRunning) resizeCanvases();
+      });
+
+      function startGame(mode = 'cpu', opponentLevel = null) {
+        gameMode = mode;
+        if (mode === 'cpu') {
+          cpuDifficulty = document.getElementById('selectCpu').value;
+          dropSpeedSetting = document.getElementById('selectSpeed').value;
+          const colorCount = Number(document.getElementById('selectColorCount').value);
+          clearThreshold = Number(document.getElementById('selectMatchCount').value);
+          activeColorIds = colorCount === 4
+            ? [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5).slice(0, 4).sort((a, b) => a - b)
+            : [0, 1, 2, 3, 4];
+          document.getElementById('opponentLabel').textContent = 'CPU';
+          document.getElementById('opponentBoardTitle').textContent = 'CPU盤面';
+        } else {
+          const oppLvlText = opponentLevel ? ` (${opponentLevel === 'elem' ? '小' : '中'})` : '';
+          document.getElementById('opponentLabel').textContent = `相手${oppLvlText}`;
+          document.getElementById('opponentBoardTitle').textContent = '相手盤面';
+        }
+
+        document.getElementById('badgePlayerLevel').textContent =
+          `${selectedLevel === 'elem' ? '小学生' : '中学生'}・${activeColorIds.length}色/${clearThreshold}個`;
+
+        playerBoard.reset();
+        cpuBoard.reset();
+        remoteBoard.reset();
+        remoteBoard.active = null;
+
+        quizCorrectCount = 0;
+        quizTotalCount = 0;
+        activeQuiz = null;
+        cpuQuizTimer = 0;
+        cpuPendingAttack = 0;
+        syncTimer = 0;
+        myRematchReady = false;
+        oppRematchReady = false;
+        usedQuestions.clear();
+
+        quizOverlay.classList.add('hidden');
+        document.getElementById('rematchStatus').classList.add('hidden');
+        document.getElementById('playerBanner').classList.add('hidden');
+        document.getElementById('cpuBanner').textContent = '';
+        document.getElementById('cpuStatusBadge').textContent = 'プレイ中';
+        document.getElementById('cpuStatusBadge').className = 'text-[10px] px-1.5 py-0.2 rounded bg-slate-700 text-slate-200';
+
+        screenTitle.classList.add('hidden');
+        screenGame.classList.remove('hidden');
+        btnPause.classList.remove('hidden');
+
+        resizeCanvases();
+        gameRunning = true;
+        isPaused = false;
+        updateHUD();
+        sendOnlineState();
+
+        if (rafId) cancelAnimationFrame(rafId);
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(gameLoop);
+      }
+
+      function stopGame() {
+        gameRunning = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+
+      function getDropIntervalMs(isCpu) {
+        const base = { slow: 950, normal: 680, fast: 440 }[dropSpeedSetting];
+        if (!isCpu) return base;
+        if (cpuDifficulty === 'easy') return 1350;
+        if (cpuDifficulty === 'normal') return 920;
+        return 560;
+      }
+
+      // ==========================================
+      // 6. クイズ出題・判定ロジック
+      // ==========================================
+      function pickDominantColor(chainStats, fallbackColor) {
+        let bestColor = fallbackColor;
+        let bestCount = -1;
+        for (const [colStr, count] of Object.entries(chainStats)) {
+          const col = Number(colStr);
+          if (count > bestCount || (count === bestCount && col === fallbackColor)) {
+            bestCount = count;
+            bestColor = col;
+          }
+        }
+        return bestColor;
+      }
+
+      function calcAttackGarbage(chainCount, totalCleared) {
+        return Math.max(2, (chainCount - 1) * 3 + Math.floor(totalCleared / 2));
+      }
+
+      function triggerPlayerQuiz(colorId, attackPower) {
+        const subj = COLORS[colorId];
+        const pool = QUIZ_BANK[selectedLevel][subj.key];
+        const availableIdx = pool.map((_, i) => i).filter(i => !usedQuestions.has(`${selectedLevel}_${subj.key}_${i}`));
+        const idx = availableIdx.length > 0
+          ? availableIdx[Math.floor(Math.random() * availableIdx.length)]
+          : Math.floor(Math.random() * pool.length);
+        usedQuestions.add(`${selectedLevel}_${subj.key}_${idx}`);
+
+        const [qText, choices, ansIdx] = pool[idx];
+        activeQuiz = {
+          colorId,
+          attackPower,
+          ansIdx,
+          timeLeft: 10000,
+          maxTime: 10000,
+          resolved: false
+        };
+
+        playerBoard.state = 'QUIZ';
+        sendOnlineState();
+        sfx.quizStart();
+
+        const badge = document.getElementById('quizSubjectBadge');
+        badge.textContent = `${subj.icon} ${subj.name}`;
+        badge.style.backgroundColor = subj.hex;
+        document.getElementById('quizAttackBadge').textContent = `正解でロック +${attackPower}個！`;
+        document.getElementById('quizQuestion').textContent = qText;
+        document.getElementById('quizTimerBar').style.width = '100%';
+
+        const feedback = document.getElementById('quizFeedback');
+        feedback.classList.add('hidden');
+
+        const choicesEl = document.getElementById('quizChoices');
+        choicesEl.innerHTML = '';
+        choices.forEach((choiceText, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs sm:text-sm font-bold text-white transition active:scale-[0.98]';
+          btn.innerHTML = `<span class="inline-block w-5 text-cyan-300 font-black">${i + 1}.</span> ${choiceText}`;
+          btn.addEventListener('click', () => answerPlayerQuiz(i));
+          choicesEl.appendChild(btn);
+        });
+
+        quizOverlay.classList.remove('hidden');
+      }
+
+      function answerPlayerQuiz(choiceIndex) {
+        if (!activeQuiz || activeQuiz.resolved) return;
+        activeQuiz.resolved = true;
+        quizTotalCount++;
+
+        const isCorrect = choiceIndex === activeQuiz.ansIdx;
+        const buttons = document.getElementById('quizChoices').querySelectorAll('button');
+        buttons.forEach((b, idx) => {
+          b.disabled = true;
+          if (idx === activeQuiz.ansIdx) {
+            b.className = 'w-full text-left px-3 py-2.5 rounded-xl bg-emerald-600 border border-emerald-300 text-xs sm:text-sm font-bold text-white';
+          } else if (idx === choiceIndex && !isCorrect) {
+            b.className = 'w-full text-left px-3 py-2.5 rounded-xl bg-rose-600 border border-rose-300 text-xs sm:text-sm font-bold text-white animate-shake';
+          } else {
+            b.className = 'w-full text-left px-3 py-2.5 rounded-xl bg-slate-800/50 border border-slate-700 text-xs sm:text-sm text-slate-400';
+          }
+        });
+
+        const feedback = document.getElementById('quizFeedback');
+        feedback.classList.remove('hidden');
+        if (isCorrect) {
+          quizCorrectCount++;
+          sfx.correct();
+          let power = activeQuiz.attackPower;
+          if (playerBoard.pendingGarbage > 0) {
+            const offset = Math.min(playerBoard.pendingGarbage, power);
+            playerBoard.pendingGarbage -= offset;
+            power -= offset;
+          }
+          if (power > 0) {
+            playerBoard.sentGarbage += power;
+            if (gameMode === 'cpu') {
+              cpuBoard.pendingGarbage += power;
+            } else if (conn && conn.open) {
+              conn.send({ type: 'ATTACK', amount: power });
+            }
+          }
+          playerBoard.score += activeQuiz.attackPower * 80;
+          feedback.textContent = `⭕ 正解！ ロック +${activeQuiz.attackPower}個 発動！`;
+          feedback.className = 'mt-2.5 text-center text-xs sm:text-sm font-extrabold py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          showBanner('playerBanner', `ロック +${activeQuiz.attackPower} 送信！`);
+          sendOnlineState(`ロック+${activeQuiz.attackPower}送信！`);
+        } else {
+          sfx.wrong();
+          feedback.textContent = choiceIndex === -1 ? '⌛ 時間切れ… ロック送信失敗！' : '❌ 不正解… ロック送信失敗！';
+          feedback.className = 'mt-2.5 text-center text-xs sm:text-sm font-extrabold py-1.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        }
+
+        updateHUD();
+        setTimeout(() => {
+          if (!gameRunning) return;
+          quizOverlay.classList.add('hidden');
+          activeQuiz = null;
+          playerBoard.dropPendingGarbage();
+          playerBoard.state = 'FALLING';
+          playerBoard.spawnPair();
+          updateHUD();
+          sendOnlineState();
+        }, 750);
+      }
+
+      function showBanner(id, text) {
+        const el = document.getElementById(id);
+        el.textContent = text;
+        el.classList.remove('hidden');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.add('hidden'), 1200);
+      }
+
+      // ==========================================
+      // 7. メインループ更新
+      // ==========================================
+      function updateBoard(board, dt) {
+        if (board.state === 'DEAD' || board.state === 'QUIZ') return;
+
+        if (board.state === 'FALLING') {
+          if (board.isCpu && board.cpuPlan && board.active) {
+            board.cpuActionTimer += dt;
+            const stepDelay = cpuDifficulty === 'hard' ? 140 : cpuDifficulty === 'normal' ? 240 : 380;
+            if (board.cpuActionTimer >= stepDelay) {
+              board.cpuActionTimer = 0;
+              if (board.active.dir !== board.cpuPlan.dir) {
+                board.rotate(1);
+              } else if (board.active.x < board.cpuPlan.x) {
+                board.move(1);
+              } else if (board.active.x > board.cpuPlan.x) {
+                board.move(-1);
+              } else {
+                board.softDrop();
+              }
+            }
+          }
+
+          board.dropTimer += dt;
+          const interval = getDropIntervalMs(board.isCpu);
+          if (board.dropTimer >= interval) {
+            board.dropTimer = 0;
+            if (board.canPlace(board.active.x, board.active.y + 1, board.active.dir)) {
+              board.active.y += 1;
+            } else {
+              board.lockActive();
+            }
+          }
+          return;
+        }
+
+        if (board.state === 'RESOLVING') {
+          board.phaseTimer += dt;
+          if (board.resolvePhase === 'GRAVITY') {
+            if (board.phaseTimer >= 110) {
+              const { toPop, colorCounts } = board.findMatches();
+              if (toPop.length > 0) {
+                board.chainCount++;
+                if (board.chainCount > board.maxChain) board.maxChain = board.chainCount;
+                board.poppingCells = toPop;
+                let nonGarbageCount = 0;
+                for (const [colStr, cnt] of Object.entries(colorCounts)) {
+                  const col = Number(colStr);
+                  board.chainStats[col] = (board.chainStats[col] || 0) + cnt;
+                  board.lastClearedColor = col;
+                  nonGarbageCount += cnt;
+                }
+                board.score += nonGarbageCount * 40 * board.chainCount;
+                if (!board.isCpu) {
+                  sfx.clear(board.chainCount);
+                  if (board.chainCount >= 2) showBanner('playerBanner', `${board.chainCount} 連鎖！`);
+                } else {
+                  document.getElementById('cpuBanner').textContent = board.chainCount >= 2 ? `${board.chainCount}連鎖！` : '';
+                }
+                board.resolvePhase = 'POP_ANIM';
+                board.phaseTimer = 0;
+              } else {
+                const totalColoredCleared = Object.values(board.chainStats).reduce((a, b) => a + b, 0);
+                const qualified = board.chainCount >= 1 && totalColoredCleared > 0;
+
+                if (qualified && board.lastClearedColor !== null) {
+                  const attackPower = calcAttackGarbage(board.chainCount, totalColoredCleared);
+                  if (!board.isCpu) {
+                    const domColor = pickDominantColor(board.chainStats, board.lastClearedColor);
+                    triggerPlayerQuiz(domColor, attackPower);
+                    return;
+                  } else {
+                    board.state = 'QUIZ';
+                    cpuPendingAttack = attackPower;
+                    cpuQuizTimer = cpuDifficulty === 'hard' ? 2200 : cpuDifficulty === 'normal' ? 3400 : 4800;
+                    document.getElementById('cpuStatusBadge').textContent = 'クイズ挑戦中…';
+                    document.getElementById('cpuStatusBadge').className = 'text-[10px] px-1.5 py-0.2 rounded bg-amber-500/30 text-amber-200 border border-amber-400/40';
+                    return;
+                  }
+                }
+
+                board.dropPendingGarbage();
+                board.state = 'FALLING';
+                board.spawnPair();
+                updateHUD();
+              }
+            }
+          } else if (board.resolvePhase === 'POP_ANIM') {
+            if (board.phaseTimer >= 220) {
+              for (const [r, c] of board.poppingCells) {
+                board.grid[r][c] = null;
+              }
+              board.poppingCells = [];
+              board.applyGravityInstant();
+              board.resolvePhase = 'GRAVITY';
+              board.phaseTimer = 0;
+            }
+          }
+        }
+      }
+
+      function gameLoop(now) {
+        if (!gameRunning) return;
+        const dt = Math.min(50, now - lastTime);
+        lastTime = now;
+
+        if (!isPaused) {
+          if (activeQuiz && !activeQuiz.resolved) {
+            activeQuiz.timeLeft -= dt;
+            const ratio = Math.max(0, activeQuiz.timeLeft / activeQuiz.maxTime);
+            document.getElementById('quizTimerBar').style.width = `${ratio * 100}%`;
+            if (activeQuiz.timeLeft <= 0) {
+              answerPlayerQuiz(-1);
+            }
+          }
+
+          if (gameMode === 'cpu') {
+            if (cpuBoard.state === 'QUIZ') {
+              cpuQuizTimer -= dt;
+              if (cpuQuizTimer <= 0) {
+                const rate = cpuDifficulty === 'hard' ? 0.80 : cpuDifficulty === 'normal' ? 0.55 : 0.35;
+                const success = Math.random() < rate;
+                if (success) {
+                  let power = cpuPendingAttack;
+                  if (cpuBoard.pendingGarbage > 0) {
+                    const off = Math.min(cpuBoard.pendingGarbage, power);
+                    cpuBoard.pendingGarbage -= off;
+                    power -= off;
+                  }
+                  if (power > 0) {
+                    playerBoard.pendingGarbage += power;
+                    cpuBoard.sentGarbage += power;
+                    document.getElementById('cpuBanner').textContent = `ロック+${power}送信！`;
+                  }
+                } else {
+                  document.getElementById('cpuBanner').textContent = 'クイズ失敗…';
+                }
+                cpuPendingAttack = 0;
+                document.getElementById('cpuStatusBadge').textContent = 'プレイ中';
+                document.getElementById('cpuStatusBadge').className = 'text-[10px] px-1.5 py-0.2 rounded bg-slate-700 text-slate-200';
+                cpuBoard.dropPendingGarbage();
+                cpuBoard.state = 'FALLING';
+                cpuBoard.spawnPair();
+                updateHUD();
+              }
+            }
+            updateBoard(cpuBoard, dt);
+          } else {
+            syncTimer += dt;
+            if (syncTimer >= 120) {
+              syncTimer = 0;
+              sendOnlineState();
+            }
+          }
+
+          updateBoard(playerBoard, dt);
+
+          if (playerBoard.dead) {
+            if (gameMode === 'online' && conn && conn.open) {
+              conn.send({ type: 'GAMEOVER' });
+            }
+            finishGame(false);
+            return;
+          }
+          if (gameMode === 'cpu' && cpuBoard.dead) {
+            finishGame(true);
+            return;
+          }
+        }
+
+        renderAll();
+        rafId = requestAnimationFrame(gameLoop);
+      }
+
+      function finishGame(playerWon, reasonText = '') {
+        stopGame();
+        quizOverlay.classList.add('hidden');
+        btnPause.classList.add('hidden');
+
+        if (playerWon) sfx.win(); else sfx.lose();
+
+        if (playerBoard.score > bestScore) {
+          bestScore = playerBoard.score;
+          try { localStorage.setItem('dropQuizBestScore', String(bestScore)); } catch (e) {}
+          document.getElementById('bestScoreText').textContent = `ベストスコア: ${bestScore.toLocaleString()}`;
+        }
+
+        const badge = document.getElementById('resultBadge');
+        const title = document.getElementById('resultTitle');
+        if (playerWon) {
+          badge.textContent = 'VICTORY!';
+          badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black mb-2 bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+          title.textContent = reasonText ? `🎉 勝利！（${reasonText}）` : '🎉 あなたの勝ち！';
+        } else {
+          badge.textContent = 'DEFEAT';
+          badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black mb-2 bg-rose-500/20 text-rose-300 border border-rose-400/40';
+          title.textContent = gameMode === 'online' ? '😢 相手の勝ち…' : '😢 CPUの勝ち…';
+        }
+
+        document.getElementById('resPlayerScore').textContent = playerBoard.score.toLocaleString();
+        const rate = quizTotalCount > 0 ? `${Math.round((quizCorrectCount / quizTotalCount) * 100)}% (${quizCorrectCount}/${quizTotalCount})` : '出題なし';
+        document.getElementById('resQuizRate').textContent = rate;
+        document.getElementById('resMaxChain').textContent = `${playerBoard.maxChain}連鎖`;
+        document.getElementById('resSentGarbage').textContent = `${playerBoard.sentGarbage}個`;
+        updateRematchUI();
+        modalResult.classList.remove('hidden');
+      }
+
+      function updateHUD() {
+        document.getElementById('playerScore').textContent = playerBoard.score.toLocaleString();
+        document.getElementById('playerGarbage').textContent = playerBoard.pendingGarbage;
+        if (gameMode === 'cpu') {
+          document.getElementById('cpuScore').textContent = cpuBoard.score.toLocaleString();
+          document.getElementById('cpuGarbage').textContent = cpuBoard.pendingGarbage;
+        }
+      }
+
+      // ==========================================
+      // 8. オリジナルタイル描画 (Canvas)
+      // ==========================================
+      function drawTile(ctx, col, row, colorId, cellSize, isPopping = false, showIcon = true) {
+        const pad = Math.max(1.5, cellSize * 0.06);
+        const x = col * cellSize + pad;
+        const y = row * cellSize + pad;
+        const size = cellSize - pad * 2;
+        const radius = Math.max(4, size * 0.24);
+
+        ctx.save();
+        if (isPopping) {
+          ctx.globalAlpha = 0.45;
+          ctx.translate(x + size / 2, y + size / 2);
+          ctx.scale(1.12, 1.12);
+          ctx.translate(-(x + size / 2), -(y + size / 2));
+        }
+
+        ctx.beginPath();
+        ctx.roundRect(x, y, size, size, radius);
+
+        if (colorId === GARBAGE_ID) {
+          const g = ctx.createLinearGradient(x, y, x, y + size);
+          g.addColorStop(0, '#94a3b8');
+          g.addColorStop(1, '#475569');
+          ctx.fillStyle = g;
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.stroke();
+
+          if (showIcon && size >= 18) {
+            ctx.font = `${Math.floor(size * 0.54)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🔒', x + size / 2, y + size / 2 + 1);
+          }
+        } else {
+          const c = COLORS[colorId];
+          const g = ctx.createLinearGradient(x, y, x + size, y + size);
+          g.addColorStop(0, c.light);
+          g.addColorStop(0.35, c.hex);
+          g.addColorStop(1, c.dark);
+          ctx.fillStyle = g;
+          ctx.fill();
+
+          ctx.lineWidth = Math.max(1, size * 0.06);
+          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.roundRect(x + size * 0.14, y + size * 0.1, size * 0.72, size * 0.18, radius * 0.5);
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          ctx.fill();
+
+          if (showIcon && size >= 18) {
+            ctx.font = `${Math.floor(size * 0.52)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(c.icon, x + size / 2, y + size / 2 + 1);
+          }
+        }
+        ctx.restore();
+      }
+
+      function renderBoard(ctx, canvas, board, showGhost = false) {
+        const cell = canvas.width / COLS;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+        ctx.lineWidth = 1;
+        for (let c = 1; c < COLS; c++) {
+          ctx.beginPath();
+          ctx.moveTo(c * cell, 0);
+          ctx.lineTo(c * cell, canvas.height);
+          ctx.stroke();
+        }
+        for (let r = 1; r < ROWS - 1; r++) {
+          ctx.beginPath();
+          ctx.moveTo(0, r * cell);
+          ctx.lineTo(canvas.width, r * cell);
+          ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+        ctx.lineWidth = Math.max(1.5, cell * 0.08);
+        const cx = 2 * cell + cell / 2;
+        const cy = cell / 2;
+        const d = cell * 0.24;
+        ctx.beginPath();
+        ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d);
+        ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d);
+        ctx.stroke();
+        ctx.restore();
+
+        const popSet = new Set(board.poppingCells ? board.poppingCells.map(([r, c]) => `${r},${c}`) : []);
+        const showIcon = cell >= 20;
+
+        for (let r = 1; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const val = board.grid[r][c];
+            if (val !== null) {
+              drawTile(ctx, c, r - 1, val, cell, popSet.has(`${r},${c}`), showIcon);
+            }
+          }
+        }
+
+        if (board.active && (board.state === 'FALLING' || board.state === 'QUIZ')) {
+          if (showGhost) {
+            let gy = board.active.y;
+            while (board.canPlace(board.active.x, gy + 1, board.active.dir)) gy++;
+            const gsub = board.getSubPos(board.active.x, gy, board.active.dir);
+            ctx.save();
+            ctx.globalAlpha = 0.22;
+            if (gy >= 1) drawTile(ctx, board.active.x, gy - 1, board.active.a, cell, false, false);
+            if (gsub.y >= 1) drawTile(ctx, gsub.x, gsub.y - 1, board.active.b, cell, false, false);
+            ctx.restore();
+          }
+
+          const sub = board.getSubPos();
+          if (board.active.y >= 1) drawTile(ctx, board.active.x, board.active.y - 1, board.active.a, cell, false, showIcon);
+          if (sub.y >= 1) drawTile(ctx, sub.x, sub.y - 1, board.active.b, cell, false, showIcon);
+        }
+      }
+
+      function renderNext() {
+        nCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+        const cell = 30;
+        const ox = (nextCanvas.width - cell) / 2 / cell;
+        drawTile(nCtx, ox, 0.2, playerBoard.nextPair.b, cell, false, true);
+        drawTile(nCtx, ox, 1.25, playerBoard.nextPair.a, cell, false, true);
+      }
+
+      function renderAll() {
+        renderBoard(pCtx, playerCanvas, playerBoard, true);
+        renderBoard(cCtx, cpuCanvas, gameMode === 'cpu' ? cpuBoard : remoteBoard, false);
+        renderNext();
+      }
+
+      // ==========================================
+      // 9. 入力操作（キーボード + タッチボタン）
+      // ==========================================
+      window.addEventListener('keydown', (e) => {
+        if (!gameRunning || isPaused) return;
+        if (playerBoard.state === 'QUIZ' && activeQuiz && !activeQuiz.resolved) {
+          if (['1', '2', '3', '4'].includes(e.key)) {
+            e.preventDefault();
+            answerPlayerQuiz(Number(e.key) - 1);
+          }
+          return;
+        }
+        if (playerBoard.state !== 'FALLING') return;
+
+        switch (e.key) {
+          case 'ArrowLeft': e.preventDefault(); playerBoard.move(-1); break;
+          case 'ArrowRight': e.preventDefault(); playerBoard.move(1); break;
+          case 'ArrowDown': e.preventDefault(); playerBoard.softDrop(); updateHUD(); break;
+          case 'ArrowUp':
+          case 'x':
+          case 'X': e.preventDefault(); playerBoard.rotate(1); break;
+          case 'z':
+          case 'Z': e.preventDefault(); playerBoard.rotate(-1); break;
+          case ' ': e.preventDefault(); playerBoard.hardDrop(); updateHUD(); break;
+        }
+      });
+
+      function bindTouchBtn(id, fn) {
+        const el = document.getElementById(id);
+        el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          if (!gameRunning || isPaused || playerBoard.state !== 'FALLING') return;
+          fn();
+          updateHUD();
+        });
+      }
+      bindTouchBtn('ctrlLeft', () => playerBoard.move(-1));
+      bindTouchBtn('ctrlRight', () => playerBoard.move(1));
+      bindTouchBtn('ctrlDown', () => playerBoard.softDrop());
+      bindTouchBtn('ctrlDrop', () => playerBoard.hardDrop());
+      bindTouchBtn('ctrlRotate', () => playerBoard.rotate(1));
+    })();
+  </script>
+</body>
+</html>
