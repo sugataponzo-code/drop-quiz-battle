@@ -432,6 +432,18 @@
       </div>
     </div>
 
+    <dialog id="guestSetup" aria-labelledby="guestSetupTitle" class="m-auto w-80 max-w-[92vw] rounded-2xl border border-slate-600 bg-slate-900 p-5 text-white backdrop:bg-black/75">
+      <form method="dialog" class="space-y-4">
+        <h2 id="guestSetupTitle" class="text-lg font-bold">対戦に参加する準備</h2>
+        <p class="text-sm">部屋の合言葉：<strong id="guestSetupCode"></strong></p>
+        <label for="guestGrade" class="block font-bold">あなたの出題学年</label>
+        <select id="guestGrade" required class="w-full rounded-lg bg-slate-800 p-3 text-white">
+          <option value="" disabled selected>学年を選んでください</option>
+        </select>
+        <button id="guestReady" type="submit" disabled class="w-full rounded-xl bg-indigo-600 p-3 font-bold disabled:opacity-40">準備完了・対戦を始める</button>
+        <button id="guestBack" type="button" class="w-full p-2">戻る</button>
+      </form>
+    </dialog>
   </main>
 
   <script>
@@ -1264,9 +1276,38 @@
         sfx.init();
         createOnlineRoom();
       });
-      document.getElementById('btnJoinRoom').addEventListener('click', () => {
+      const guestSetup = document.getElementById('guestSetup');
+      const guestGrade = document.getElementById('guestGrade');
+      const guestReady = document.getElementById('guestReady');
+      const roomInput = document.getElementById('inputRoomCode');
+      for (const grade of GRADE_ORDER) {
+        guestGrade.add(new Option(getGradeLabel(grade), grade));
+      }
+      function openGuestSetup() {
+        const code = roomInput.value.trim().toUpperCase();
+        if (code.length < 4) {
+          showOnlineStatus('合言葉（6文字）を入力してください。', true);
+          roomInput.focus();
+          return;
+        }
+        document.getElementById('guestSetupCode').textContent = code;
+        guestGrade.value = '';
+        guestReady.disabled = true;
+        guestSetup.showModal();
+      }
+      document.getElementById('btnJoinRoom').addEventListener('click', openGuestSetup);
+      document.getElementById('guestBack').addEventListener('click', () => guestSetup.close());
+      guestGrade.addEventListener('change', () => {
+        guestReady.disabled = !GRADE_ORDER.includes(guestGrade.value);
+      });
+      guestSetup.querySelector('form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!guestSetup.open || !GRADE_ORDER.includes(guestGrade.value)) return;
+        selectedLevel = guestGrade.value;
+        updateLevelButtons();
+        guestSetup.close();
         sfx.init();
-        joinOnlineRoom(document.getElementById('inputRoomCode').value);
+        joinOnlineRoom(roomInput.value);
       });
       document.getElementById('btnCancelLobby').addEventListener('click', () => {
         cleanupNetwork();
@@ -1324,7 +1365,7 @@
         if (roomParam) {
           switchTab('online');
           document.getElementById('inputRoomCode').value = roomParam.toUpperCase().slice(0, 6);
-          showOnlineStatus(`合言葉「${roomParam.toUpperCase()}」がセットされました。レベルを選んで「参加する」を押してください！`);
+          openGuestSetup();
         }
       } catch (e) {}
 
