@@ -1,0 +1,2077 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ラインバトル！ブロック＆クイズ</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1120;
+      color: #f8fafc;
+      font-family: "Inter", "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+    }
+    .glass-panel {
+      background: rgba(23, 33, 52, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      backdrop-filter: blur(10px);
+    }
+    .btn-touch {
+      transition: transform 0.06s ease, background-color 0.1s ease, border-color 0.1s ease;
+      touch-action: manipulation;
+    }
+    .btn-touch:active {
+      transform: scale(0.93);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.9); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+    }
+    @keyframes timerBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .timer-danger {
+      color: #fb7185 !important;
+      animation: timerBlink 0.65s ease-in-out infinite;
+    }
+    #qrContainer img, #qrContainer canvas {
+      margin: 0 auto;
+      border-radius: 8px;
+    }
+    .board-frame {
+      box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.28), 0 14px 36px rgba(2, 6, 23, 0.65);
+    }
+  </style>
+</head>
+<body class="flex flex-col h-full w-full bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950">
+
+  <!-- ヘッダー -->
+  <header class="flex items-center justify-between px-3 py-1.5 bg-slate-900/95 border-b border-slate-800 shrink-0 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-br from-fuchsia-500 via-indigo-500 to-cyan-400 text-white font-black text-sm shadow">B</span>
+      <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">ラインバトル！ブロック＆クイズ</h1>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btnRules" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+        ルール
+      </button>
+      <button id="btnSound" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition" aria-label="サウンド切り替え">
+        🔊 音ON
+      </button>
+      <button id="btnPause" type="button" class="hidden px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-600/90 hover:bg-amber-500 text-white transition">
+        ⏸ 停止
+      </button>
+    </div>
+  </header>
+
+  <!-- メインエリア -->
+  <main class="relative flex-1 flex flex-col items-center justify-center overflow-hidden p-1.5 sm:p-3">
+
+    <!-- タイトル / 設定画面 -->
+    <section id="screenTitle" class="w-full max-w-md glass-panel rounded-2xl p-4 sm:p-5 shadow-2xl animate-pop overflow-y-auto max-h-full">
+      <div class="text-center mb-3">
+        <h2 class="text-xl sm:text-2xl font-extrabold bg-gradient-to-r from-fuchsia-300 via-white to-cyan-300 bg-clip-text text-transparent">
+          揃えて、解いて、せり上げろ！
+        </h2>
+        <p class="text-xs text-slate-300 mt-1">
+          横1ライン消すごとに<span class="text-amber-300 font-bold">選択ジャンルの4択クイズ</span>が発生！全300問収録
+        </p>
+      </div>
+
+      <!-- モード切り替えタブ -->
+      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-950/80 border border-slate-800 mb-3">
+        <button id="tabSolo" type="button" class="py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white shadow transition">
+          🧩 1人用
+        </button>
+        <button id="tabCpu" type="button" class="py-2 text-xs font-bold rounded-lg text-slate-300 hover:text-white transition">
+          🤖 CPU対戦
+        </button>
+        <button id="tabOnline" type="button" class="py-2 text-xs font-bold rounded-lg text-slate-300 hover:text-white transition">
+          🌐 オンライン
+        </button>
+      </div>
+
+      <!-- ジャンル選択（3ジャンル各100問） -->
+      <div class="mb-3">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold text-slate-300">出題ジャンル（試合中は1種類）</span>
+          <span id="genreHighScoreBadge" class="text-[11px] text-amber-300 font-semibold">ベスト: 0</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5" id="genreSelector">
+          <button type="button" data-genre="color" class="genre-btn flex flex-col items-center p-2 rounded-xl border text-center transition bg-rose-500/20 border-rose-400 text-rose-100 shadow">
+            <span class="text-lg leading-none">🎨</span>
+            <span class="text-xs font-bold mt-1">色彩理論</span>
+            <span class="text-[10px] text-rose-200/80">100問</span>
+          </button>
+          <button type="button" data-genre="fashion" class="genre-btn flex flex-col items-center p-2 rounded-xl border text-center transition bg-slate-800/70 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            <span class="text-lg leading-none">👗</span>
+            <span class="text-xs font-bold mt-1">ファッション</span>
+            <span class="text-[10px] text-slate-400">100問</span>
+          </button>
+          <button type="button" data-genre="life" class="genre-btn flex flex-col items-center p-2 rounded-xl border text-center transition bg-slate-800/70 border-slate-700 text-slate-300 hover:border-emerald-400/60">
+            <span class="text-lg leading-none">🏠</span>
+            <span class="text-xs font-bold mt-1">生活の知識</span>
+            <span class="text-[10px] text-slate-400">100問</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 難易度選択（初級・中級・上級） -->
+      <div class="mb-3">
+        <span class="block text-xs font-bold text-slate-300 mb-1.5">あなたの出題難易度</span>
+        <div class="grid grid-cols-3 gap-1.5" id="diffSelector">
+          <button type="button" data-diff="easy" class="diff-btn py-2 px-2 rounded-xl border text-xs font-bold transition bg-cyan-500/20 border-cyan-400 text-cyan-100">
+            🌱 初級
+          </button>
+          <button type="button" data-diff="medium" class="diff-btn py-2 px-2 rounded-xl border text-xs font-bold transition bg-slate-800/70 border-slate-700 text-slate-300 hover:border-cyan-400/60">
+            🌿 中級
+          </button>
+          <button type="button" data-diff="hard" class="diff-btn py-2 px-2 rounded-xl border text-xs font-bold transition bg-slate-800/70 border-slate-700 text-slate-300 hover:border-cyan-400/60">
+            🔥 上級
+          </button>
+        </div>
+      </div>
+
+      <!-- 対戦・ゲームルール設定 -->
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+          <span class="block text-[11px] font-bold text-slate-400 mb-1.5">試合時間</span>
+          <div class="grid grid-cols-3 gap-1" id="timeSelector">
+            <button type="button" data-time="0" class="time-btn py-1.5 rounded-lg text-[11px] font-bold border bg-indigo-600 border-indigo-400 text-white">無制限</button>
+            <button type="button" data-time="60" class="time-btn py-1.5 rounded-lg text-[11px] font-bold border bg-slate-800 border-slate-700 text-slate-300">1分</button>
+            <button type="button" data-time="180" class="time-btn py-1.5 rounded-lg text-[11px] font-bold border bg-slate-800 border-slate-700 text-slate-300">3分</button>
+          </div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+          <span class="block text-[11px] font-bold text-slate-400 mb-1.5">落下速度</span>
+          <div class="grid grid-cols-3 gap-1" id="speedSelector">
+            <button type="button" data-speed="slow" class="speed-btn py-1.5 rounded-lg text-[11px] font-bold border bg-slate-800 border-slate-700 text-slate-300">ゆっくり</button>
+            <button type="button" data-speed="normal" class="speed-btn py-1.5 rounded-lg text-[11px] font-bold border bg-indigo-600 border-indigo-400 text-white">ふつう</button>
+            <button type="button" data-speed="fast" class="speed-btn py-1.5 rounded-lg text-[11px] font-bold border bg-slate-800 border-slate-700 text-slate-300">はやい</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- CPU強さ（CPUモード時のみ） -->
+      <div id="cpuStrengthBox" class="hidden mb-3 p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+        <span class="block text-[11px] font-bold text-slate-400 mb-1.5">CPUの強さ</span>
+        <div class="grid grid-cols-3 gap-1.5" id="cpuLevelSelector">
+          <button type="button" data-cpu="easy" class="cpu-btn py-1.5 rounded-lg text-xs font-bold border bg-slate-800 border-slate-700 text-slate-300">よわい</button>
+          <button type="button" data-cpu="normal" class="cpu-btn py-1.5 rounded-lg text-xs font-bold border bg-indigo-600 border-indigo-400 text-white">ふつう</button>
+          <button type="button" data-cpu="hard" class="cpu-btn py-1.5 rounded-lg text-xs font-bold border bg-slate-800 border-slate-700 text-slate-300">つよい</button>
+        </div>
+      </div>
+
+      <!-- 1人用 / CPU 開始ボタン -->
+      <div id="localStartBox">
+        <button id="btnStartLocal" type="button" class="btn-touch w-full py-3 rounded-xl font-extrabold text-sm bg-gradient-to-r from-indigo-500 via-fuchsia-500 to-cyan-500 hover:brightness-110 text-white shadow-lg">
+          ゲームスタート！
+        </button>
+      </div>
+
+      <!-- オンライン対戦パネル -->
+      <div id="onlinePanel" class="hidden space-y-2.5">
+        <button id="btnCreateRoom" type="button" class="btn-touch w-full py-2.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 shadow-lg">
+          🏠 部屋を作ってQRコードを表示
+        </button>
+        <div class="flex items-center gap-2 text-[11px] text-slate-400">
+          <div class="flex-1 h-px bg-slate-700"></div>
+          <span>または合言葉で参加</span>
+          <div class="flex-1 h-px bg-slate-700"></div>
+        </div>
+        <div class="flex gap-1.5">
+          <input id="inputRoomCode" type="text" maxlength="10" placeholder="合言葉（例：ABC123）" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono uppercase tracking-wider text-white focus:outline-none focus:border-cyan-400" />
+          <button id="btnJoinRoom" type="button" class="btn-touch px-4 py-2 rounded-xl font-bold text-xs bg-indigo-600 hover:bg-indigo-500 text-white">
+            参加する
+          </button>
+        </div>
+        <p id="onlineStatusMsg" class="text-[11px] text-center text-slate-400 min-h-[1rem]"></p>
+      </div>
+    </section>
+
+    <!-- オンライン待機画面（ホスト） -->
+    <section id="screenHostWait" class="hidden w-full max-w-md glass-panel rounded-2xl p-5 shadow-2xl animate-pop text-center">
+      <h2 class="text-lg font-extrabold text-cyan-300 mb-1">対戦相手を待っています…</h2>
+      <p id="hostWaitSummary" class="text-xs text-slate-300 mb-3"></p>
+      <div class="bg-white p-3 rounded-xl inline-block mb-3 shadow-inner" id="qrContainer"></div>
+      <div class="p-2.5 rounded-xl bg-slate-950/80 border border-slate-700 mb-3">
+        <div class="text-[11px] text-slate-400">合言葉（ルームコード）</div>
+        <div id="displayRoomCode" class="text-2xl font-black font-mono tracking-widest text-amber-300 mt-0.5">------</div>
+      </div>
+      <div class="flex gap-2 justify-center mb-3">
+        <button id="btnCopyUrl" type="button" class="btn-touch px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100">
+          🔗 招待URLをコピー
+        </button>
+        <button id="btnCancelHost" type="button" class="btn-touch px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-900/70 hover:bg-rose-800 border border-rose-700 text-rose-100">
+          キャンセル
+        </button>
+      </div>
+      <p id="hostWaitStatus" class="text-xs text-slate-400">接続サーバーへ登録中…</p>
+    </section>
+
+    <!-- オンライン参加準備画面（ゲスト：難易度選択必須） -->
+    <section id="screenGuestSetup" class="hidden w-full max-w-md glass-panel rounded-2xl p-5 shadow-2xl animate-pop">
+      <h2 class="text-lg font-extrabold text-cyan-300 text-center mb-1">対戦に参加する準備</h2>
+      <p class="text-xs text-slate-300 text-center mb-3">
+        合言葉 <span id="guestRoomCodeLabel" class="font-mono font-bold text-amber-300">------</span> の部屋に参加します。<br />
+        あなたの出題難易度を選んでください（ジャンルとルールはホスト設定に同期されます）。
+      </p>
+      <div class="mb-4">
+        <span class="block text-xs font-bold text-slate-300 mb-2">あなたの出題難易度（必須）</span>
+        <div class="grid grid-cols-3 gap-2" id="guestDiffSelector">
+          <button type="button" data-gdiff="easy" class="gdiff-btn py-3 rounded-xl border border-slate-700 bg-slate-800/80 text-xs font-bold text-slate-200 hover:border-cyan-400 transition">
+            🌱 初級
+          </button>
+          <button type="button" data-gdiff="medium" class="gdiff-btn py-3 rounded-xl border border-slate-700 bg-slate-800/80 text-xs font-bold text-slate-200 hover:border-cyan-400 transition">
+            🌿 中級
+          </button>
+          <button type="button" data-gdiff="hard" class="gdiff-btn py-3 rounded-xl border border-slate-700 bg-slate-800/80 text-xs font-bold text-slate-200 hover:border-cyan-400 transition">
+            🔥 上級
+          </button>
+        </div>
+      </div>
+      <p id="guestSetupStatus" class="text-xs text-center text-amber-300 min-h-[1.2rem] mb-3"></p>
+      <div class="flex gap-2">
+        <button id="btnGuestBack" type="button" class="btn-touch px-4 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">
+          戻る
+        </button>
+        <button id="btnGuestReady" type="button" disabled class="btn-touch flex-1 py-2.5 rounded-xl font-extrabold text-sm bg-emerald-500 text-slate-950 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg">
+          準備完了・対戦を始める
+        </button>
+      </div>
+    </section>
+
+    <!-- ゲームプレイ画面 -->
+    <section id="screenGame" class="hidden w-full h-full max-w-4xl flex flex-col items-center justify-between gap-1.5 overflow-hidden">
+
+      <!-- 上部ステータスバー -->
+      <div class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-slate-800 shrink-0 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="hudGenreBadge" class="px-2 py-0.5 rounded-md font-bold bg-rose-500/20 border border-rose-400/40 text-rose-200 truncate">🎨 色彩理論</span>
+          <span id="hudDiffBadge" class="px-2 py-0.5 rounded-md font-bold bg-cyan-500/20 border border-cyan-400/40 text-cyan-200">🌱 初級</span>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+          <div class="text-center">
+            <span class="text-[10px] text-slate-400 block leading-none">残り時間</span>
+            <span id="hudTimer" class="font-mono font-extrabold text-sm text-white">∞</span>
+          </div>
+          <div class="text-right">
+            <span class="text-[10px] text-slate-400 block leading-none">スコア</span>
+            <span id="hudScore" class="font-mono font-extrabold text-sm text-amber-300">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中央：盤面エリア -->
+      <div id="arenaContainer" class="relative flex-1 w-full flex items-center justify-center gap-2 sm:gap-4 min-h-0 overflow-hidden">
+
+        <!-- 左カラム：HOLD + 予告ライン + 戦績 -->
+        <div class="flex flex-col gap-1.5 w-16 sm:w-24 shrink-0">
+          <div class="p-1.5 rounded-xl bg-slate-900/85 border border-slate-800 text-center">
+            <div class="text-[10px] font-bold text-slate-400 mb-1">HOLD</div>
+            <canvas id="canvasHold" width="72" height="54" class="mx-auto block w-12 h-9 sm:w-16 sm:h-12"></canvas>
+          </div>
+          <div id="pendingBox" class="p-1.5 rounded-xl bg-slate-900/85 border border-slate-800 text-center">
+            <div class="text-[10px] font-bold text-rose-300">予告</div>
+            <div id="hudPending" class="text-base sm:text-lg font-black font-mono text-rose-400 leading-tight">0</div>
+          </div>
+          <div class="p-1.5 rounded-xl bg-slate-900/85 border border-slate-800 text-center">
+            <div class="text-[10px] font-bold text-slate-400">ライン</div>
+            <div id="hudLines" class="text-sm sm:text-base font-extrabold font-mono text-cyan-300 leading-tight">0</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">コンボ <span id="hudCombo" class="text-amber-300 font-bold">0</span></div>
+          </div>
+        </div>
+
+        <!-- 中央：プレイヤーメイン盤面 -->
+        <div class="relative h-full flex items-center justify-center">
+          <div id="playerBoardWrap" class="relative rounded-xl overflow-hidden board-frame bg-slate-950">
+            <canvas id="canvasPlayer"></canvas>
+            <!-- フローティング通知 -->
+            <div id="boardToast" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-extrabold whitespace-nowrap opacity-0 transition-opacity duration-200 bg-slate-900/95 border border-amber-400/60 text-amber-200 shadow-lg"></div>
+          </div>
+        </div>
+
+        <!-- 右カラム：NEXT + 対戦相手ミニ盤面 -->
+        <div class="flex flex-col gap-1.5 w-20 sm:w-32 shrink-0 h-full justify-center">
+          <div class="p-1.5 rounded-xl bg-slate-900/85 border border-slate-800 text-center">
+            <div class="text-[10px] font-bold text-slate-400 mb-1">NEXT</div>
+            <canvas id="canvasNext" width="76" height="148" class="mx-auto block w-14 h-28 sm:w-18 sm:h-36"></canvas>
+          </div>
+          <div id="opponentPanel" class="hidden p-1.5 rounded-xl bg-slate-900/85 border border-slate-800 text-center flex flex-col items-center">
+            <div id="oppNameLabel" class="text-[10px] font-bold text-fuchsia-300 truncate w-full mb-0.5">相手</div>
+            <div id="oppScoreLabel" class="text-[10px] font-mono text-amber-300 mb-1">0点</div>
+            <canvas id="canvasOpponent" width="80" height="160" class="rounded border border-slate-700 bg-slate-950 w-16 h-32 sm:w-20 sm:h-40"></canvas>
+            <div id="oppQuizBadge" class="hidden mt-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[9px] font-bold text-amber-200">クイズ回答中…</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 下部：スマホ・タッチ操作パッド -->
+      <div id="touchControls" class="w-full max-w-md shrink-0 pb-0.5">
+        <div class="grid grid-cols-5 gap-1.5">
+          <button id="ctrlHold" type="button" class="btn-touch py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-amber-300">
+            HOLD
+          </button>
+          <button id="ctrlLeft" type="button" class="btn-touch py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-base font-black text-white">
+            ◀
+          </button>
+          <button id="ctrlDown" type="button" class="btn-touch py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-base font-black text-white">
+            ▼
+          </button>
+          <button id="ctrlRight" type="button" class="btn-touch py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-base font-black text-white">
+            ▶
+          </button>
+          <button id="ctrlRotCW" type="button" class="btn-touch py-2.5 rounded-xl bg-indigo-700/90 hover:bg-indigo-600 border border-indigo-500 text-sm font-black text-white">
+            ↻ 回転
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 mt-1.5">
+          <button id="ctrlRotCCW" type="button" class="btn-touch py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200">
+            ↺ 左回転
+          </button>
+          <button id="ctrlHardDrop" type="button" class="btn-touch col-span-2 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:brightness-110 text-xs font-extrabold text-slate-950 shadow">
+            ⬇ ハードドロップ（一気に落とす）
+          </button>
+        </div>
+        <div class="hidden sm:block text-center text-[10px] text-slate-500 mt-1">
+          キー操作：←→移動 / ↓ソフトドロップ / Spaceハードドロップ / ↑・X右回転 / Z左回転 / C・Shiftホールド
+        </div>
+      </div>
+
+    </section>
+
+    <!-- クイズモーダル（自分の盤面のみ停止） -->
+    <div id="modalQuiz" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-3">
+      <div class="w-full max-w-md glass-panel rounded-2xl p-4 sm:p-5 shadow-2xl animate-pop border border-cyan-400/40">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-1.5">
+            <span id="quizGenreTag" class="px-2 py-0.5 rounded-md text-xs font-bold bg-rose-500/20 border border-rose-400/40 text-rose-200">🎨 色彩理論</span>
+            <span id="quizPowerTag" class="px-2 py-0.5 rounded-md text-xs font-bold bg-amber-500/20 border border-amber-400/40 text-amber-200">⚡ 威力 1</span>
+          </div>
+          <span id="quizTimerText" class="font-mono font-extrabold text-sm text-cyan-300">10.0s</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden mb-3">
+          <div id="quizTimerBar" class="h-full bg-gradient-to-r from-cyan-400 to-fuchsia-400 transition-all duration-75" style="width:100%"></div>
+        </div>
+        <p id="quizQuestion" class="text-sm sm:text-base font-bold text-white leading-relaxed mb-3"></p>
+        <div id="quizChoices" class="grid grid-cols-1 gap-2"></div>
+        <div id="quizFeedback" class="hidden mt-3 p-2.5 rounded-xl text-xs leading-relaxed border"></div>
+      </div>
+    </div>
+
+    <!-- 一時停止モーダル（1人用・CPU対戦のみ） -->
+    <div id="modalPause" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-4">
+      <div class="w-full max-w-xs glass-panel rounded-2xl p-5 text-center shadow-2xl animate-pop">
+        <h3 class="text-lg font-extrabold text-amber-300 mb-3">一時停止</h3>
+        <div class="space-y-2">
+          <button id="btnResume" type="button" class="btn-touch w-full py-2.5 rounded-xl font-bold text-sm bg-indigo-600 hover:bg-indigo-500 text-white">
+            ▶ ゲームを再開
+          </button>
+          <button id="btnQuitToTitle" type="button" class="btn-touch w-full py-2.5 rounded-xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">
+            タイトルへ戻る
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 結果モーダル -->
+    <div id="modalResult" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-4">
+      <div class="w-full max-w-sm glass-panel rounded-2xl p-5 text-center shadow-2xl animate-pop">
+        <div id="resEmoji" class="text-4xl mb-1">🏆</div>
+        <h3 id="resTitle" class="text-2xl font-extrabold text-amber-300 mb-1">YOU WIN!</h3>
+        <p id="resReason" class="text-xs text-slate-300 mb-3"></p>
+        <div class="grid grid-cols-2 gap-2 mb-4 text-xs">
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+            <div class="text-slate-400">あなたのスコア</div>
+            <div id="resMyScore" class="text-lg font-black font-mono text-amber-300">0</div>
+          </div>
+          <div id="resOppScoreBox" class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+            <div class="text-slate-400">相手のスコア</div>
+            <div id="resOppScore" class="text-lg font-black font-mono text-fuchsia-300">0</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+            <div class="text-slate-400">消去ライン / 送信</div>
+            <div class="font-bold text-cyan-300"><span id="resLines">0</span>行 / <span id="resSent">0</span>段</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+            <div class="text-slate-400">クイズ正解率</div>
+            <div id="resQuizAcc" class="font-bold text-emerald-300">0 / 0</div>
+          </div>
+        </div>
+        <p id="resRematchNote" class="text-[11px] text-cyan-300 min-h-[1rem] mb-2"></p>
+        <div class="flex gap-2">
+          <button id="btnBackTitle" type="button" class="btn-touch flex-1 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">
+            タイトルへ
+          </button>
+          <button id="btnRematch" type="button" class="btn-touch flex-1 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-indigo-500 to-cyan-500 text-white shadow">
+            もう一度遊ぶ
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ルール説明モーダル -->
+    <div id="modalRules" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
+      <div class="w-full max-w-md glass-panel rounded-2xl p-5 shadow-2xl animate-pop max-h-[85vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-extrabold text-cyan-300">遊び方とルール</h3>
+          <button id="btnCloseRules" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">閉じる</button>
+        </div>
+        <ul class="space-y-2 text-xs text-slate-200 leading-relaxed list-disc pl-4">
+          <li><strong>基本操作</strong>：7種類のブロックを移動・回転させて横1列（10マス）を揃えて消します。<strong>ホールド</strong>（一時保管）、<strong>ハードドロップ</strong>（一気に落下）、<strong>ゴースト</strong>（落下位置の枠）が使えます。</li>
+          <li><strong>クイズ攻撃</strong>：1ライン以上消すたびに選択ジャンル（色彩理論・ファッション・生活の知識）の4択クイズが1問出題されます（制限10秒）。回答中は自分の盤面だけ停止します。</li>
+          <li><strong>相殺と送信</strong>：正解すると同時消し数（1行=1 / 2行=2 / 3行=4 / 4行=6＋コンボ）に応じた威力で、まず自分の予告ラインを相殺し、余りを相手へせり上がりブロックとして送ります。</li>
+          <li><strong>試合時間と勝敗</strong>：無制限・1分・3分から選択可能。残り15秒以下で赤点滅します。時間切れ時にクイズ回答中なら結果を待ってから、スコア → 送信ライン数の順で勝敗を決めます（完全同点は引き分け）。</li>
+          <li><strong>オンライン対戦</strong>：ホストがジャンルとルールを決め、参加者はQRコードまたは合言葉から自分の難易度（初級・中級・上級）を選んで参加します。</li>
+        </ul>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. 問題データベース（3ジャンル × 100問 = 計300問）
+      // ============================================================
+      const GENRE_META = {
+        color: { label: '色彩理論', emoji: '🎨', badgeClass: 'bg-rose-500/20 border-rose-400/40 text-rose-200' },
+        fashion: { label: 'ファッション', emoji: '👗', badgeClass: 'bg-amber-500/20 border-amber-400/40 text-amber-200' },
+        life: { label: '生活の知識', emoji: '🏠', badgeClass: 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' }
+      };
+
+      const DIFF_META = {
+        easy: { label: '初級', emoji: '🌱' },
+        medium: { label: '中級', emoji: '🌿' },
+        hard: { label: '上級', emoji: '🔥' }
+      };
+
+      const QUESTION_BANK = {"color":{"easy":[{"q":"色の三属性とは「色相」「明度」と、あと1つは何？","c":["彩度","輝度","純度","濃度"],"a":0,"exp":"色の三属性は色相（色み）・明度（明るさ）・彩度（鮮やかさ）です。"},{"q":"光の三原色（加法混色）の組み合わせとして正しいものは？","c":["赤・青・黄","赤・緑・青","赤・黄・緑","シアン・マゼンタ・黄"],"a":1,"exp":"光の三原色はR（赤）・G（緑）・B（青）です。"},{"q":"色料の三原色（減法混色）の組み合わせとして正しいものは？","c":["赤・緑・青","赤・青・紫","シアン・マゼンタ・イエロー","オレンジ・緑・紫"],"a":2,"exp":"印刷などで使われる色料の三原色はC（シアン）・M（マゼンタ）・Y（イエロー）です。"},{"q":"白・灰・黒のように色みを持たない色を何と呼ぶ？","c":["中間色","有彩色","濁色","無彩色"],"a":3,"exp":"色相と彩度を持たず、明度だけを持つ白・灰・黒を無彩色と呼びます。"},{"q":"赤・オレンジ・黄のように暖かさを感じさせる色のグループは？","c":["暖色","中性色","補色","寒色"],"a":0,"exp":"赤・橙・黄など太陽や火を連想させる色を暖色と呼びます。"},{"q":"青や青緑のように冷たさや涼しさを感じさせる色のグループは？","c":["中性色","寒色","暖色","無彩色"],"a":1,"exp":"青系は水や氷を連想させる寒色です。"},{"q":"緑や紫のように、暖色にも寒色にも属さない色を何と呼ぶ？","c":["純色","清色","中性色","無彩色"],"a":2,"exp":"緑系や紫系は温度感の中間にあたる中性色です。"},{"q":"色相環でちょうど反対側（180度）に位置する色の組み合わせは？","c":["隣接色","同一色相","類似色","補色"],"a":3,"exp":"色相環の向かい側にある色同士を補色（反対色）と呼び、互いを引き立てます。"},{"q":"赤の補色に近い色はどれ？","c":["青緑（緑系）","オレンジ","紫","黄色"],"a":0,"exp":"赤の反対側には青緑〜緑が位置します。"},{"q":"黄色の補色に近い色はどれ？","c":["緑","青紫（紫系）","赤","オレンジ"],"a":1,"exp":"黄色の反対側には青紫〜紫が位置します。"},{"q":"同じ大きさでも、黒より白の方が大きく見える現象を何という？","c":["進出色・後退色","同化現象","膨張色・収縮色","補色残像"],"a":2,"exp":"明るい色は大きく見える膨張色、暗い色は引き締まって見える収縮色です。"},{"q":"同じ重さの箱でも、白と黒ではどちらが重く感じられやすい？","c":["白","青だけ重い","どちらも同じ","黒"],"a":3,"exp":"明度が低い（暗い）色ほど重く感じられ、黒は白の約1.8倍重く感じるといわれます。"},{"q":"光の三原色（赤・緑・青）をすべて同じ強さで混ぜると何色になる？","c":["白","黒","茶色","灰色"],"a":0,"exp":"加法混色では光を足すほど明るくなり、3色すべてを混ぜると白になります。"},{"q":"絵の具の三原色（シアン・マゼンタ・イエロー）をすべて混ぜると何色に近づく？","c":["透明","黒（暗い灰）","黄色","白"],"a":1,"exp":"減法混色では色を混ぜるほど光を吸収し、暗く黒に近づきます。"},{"q":"色の「明るさ・暗さ」を表す属性はどれ？","c":["彩度","色相","明度","トーン"],"a":2,"exp":"明度が高いほど白に近く明るく、低いほど黒に近く暗くなります。"},{"q":"色の「鮮やかさ・くすみ具合」を表す属性はどれ？","c":["色温度","色相","明度","彩度"],"a":3,"exp":"彩度が高いほど鮮やかで、低くなるほど無彩色（グレー）に近づきます。"},{"q":"赤と黄色を混ぜてできる色は？","c":["オレンジ","紫","水色","緑"],"a":0,"exp":"赤と黄色の混色でオレンジ（橙）が生まれます。"},{"q":"青と黄色を絵の具で混ぜるとできる色は？","c":["紫","緑","茶色","オレンジ"],"a":1,"exp":"絵の具の減法混色では青と黄色で緑になります。"},{"q":"赤と青を絵の具で混ぜるとできる色は？","c":["黄色","オレンジ","紫","緑"],"a":2,"exp":"赤と青の混色で紫になります。"},{"q":"パステルカラーの特徴として正しいものは？","c":["無彩色のみ","低明度・高彩度","黒を多く混ぜた色","高明度・低〜中彩度"],"a":3,"exp":"パステルカラーは純色に白を多く混ぜた、明るくやさしい印象の色です。"},{"q":"ビビッドカラー（純色）の特徴は？","c":["最も彩度が高い鮮やかな色","黒を混ぜた暗い色","グレーを混ぜた濁った色","白を混ぜた淡い色"],"a":0,"exp":"ビビッドトーンは各色相の中で最も彩度が高い純色です。"},{"q":"飲食店の看板や内装に暖色系が多く使われる主な理由は？","c":["涼しく見せるため","食欲を増進させる効果があるため","時間を遅く感じさせるため","静かな印象にするため"],"a":1,"exp":"赤やオレンジなどの暖色は交感神経を刺激し、食欲を高める効果があります。"},{"q":"青色がダイエットや集中力アップに良いとされる理由は？","c":["興奮作用があるため","体温を上げるため","鎮静作用があり食欲を抑えるため","視認性が最も高いため"],"a":2,"exp":"青は副交感神経に働きかけ、気持ちを落ち着け食欲を抑える傾向があります。"},{"q":"工事現場の標識などに「黄色と黒」が多く使われる理由は？","c":["コストが一番安いため","高級感が出るため","寒色同士で目立つため","明度差が大きく視認性・誘目性が高いため"],"a":3,"exp":"高明度の黄色と低明度の黒の組み合わせは警告色として遠くからでも目立ちます。"},{"q":"パーソナルカラーの4シーズン分類に含まれないものはどれ？","c":["レイン（雨）","ウィンター（冬）","スプリング（春）","サマー（夏）"],"a":0,"exp":"パーソナルカラーは春・夏・秋・冬の4シーズンに分類されます。"},{"q":"パーソナルカラーで「イエベ」とは何の略？","c":["イエローベスト","イエローベース","イエローベージュ","イエローベルト"],"a":1,"exp":"黄みを含んだ暖かみのある肌・色の傾向をイエローベース（イエベ）と呼びます。"},{"q":"パーソナルカラーで「ブルベ」に分類される2シーズンは？","c":["春と夏","春と秋","夏と冬","秋と冬"],"a":2,"exp":"ブルーベースはサマー（夏）とウィンター（冬）、イエローベースはスプリング（春）とオータム（秋）です。"},{"q":"白い壁の部屋が広く感じられる主な理由は？","c":["白は後退色だから","白が収縮色だから","白は彩度が高いから","白は明度が高く膨張・開放感を与えるから"],"a":3,"exp":"明度の高い白は光を反射し、空間を広く明るく見せる効果があります。"},{"q":"虹の7色（日本での一般的な表記）に含まれない色は？","c":["桃色（ピンク）","赤","緑","紫"],"a":0,"exp":"日本の虹の7色は赤・橙・黄・緑・青・藍・紫です。"},{"q":"色の「明度」と「彩度」をひとまとめにした概念を何という？","c":["グラデーション","トーン（色調）","色相","コントラスト"],"a":1,"exp":"トーン（色調）は明度と彩度の組み合わせによる色の調子を表します。"},{"q":"信号機で「止まれ」に赤が使われる主な理由は？","c":["夜になると光りにくいから","一番やさしい色だから","波長が長く遠くからでも目立ち、注意を喚起するため","青と似ているから"],"a":2,"exp":"赤は可視光の中で波長が長く、霧などでも届きやすく緊張・注意を促す色です。"},{"q":"部屋を落ち着いて集中しやすい空間にしたいときに向いている色調は？","c":["ビビッドな赤と黄","真っ赤な壁紙","蛍光色の組み合わせ","寒色系や低彩度の穏やかな色"],"a":3,"exp":"青系や低彩度の色は心理的な興奮を抑え、落ち着きや集中を助けます。"},{"q":"純色に「白」だけを混ぜてできる明るい色を何と呼ぶ？","c":["明清色","中間色","無彩色","暗清色"],"a":0,"exp":"純色＋白は明清色（チント）、純色＋黒は暗清色（シェード）と呼びます。"},{"q":"純色に「黒」だけを混ぜてできる暗い色を何と呼ぶ？","c":["蛍光色","暗清色","パステルカラー","明清色"],"a":1,"exp":"純色に黒を加えた濁りの少ない暗い色が暗清色（シェード）です。"}],"medium":[{"q":"インテリアやファッションの黄金配色比率「ベース：アソート：アクセント」は？","c":["50：30：20","80：15：5","70：25：5","60：20：20"],"a":2,"exp":"ベースカラー70％・アソートカラー25％・アクセントカラー5％が調和しやすい基本比率です。"},{"q":"手前に飛び出して見える「進出色」の傾向として正しいものは？","c":["寒色・低明度・低彩度","無彩色のみ","青紫と深緑","暖色・高明度・高彩度"],"a":3,"exp":"暖色系や明るく鮮やかな色は近く（手前）に見える進出色です。"},{"q":"実際より奥に引っ込んで見える「後退色」の代表は？","c":["暗い青や青紫","オレンジ","明るい黄色","鮮やかな赤"],"a":0,"exp":"寒色系や低明度・低彩度の色は遠くに見える後退色です。"},{"q":"手術室の壁や術衣に青緑色が使われる主な理由は？","c":["照明が暗いから","血液の赤の補色残像をやわらげるため","汚れが目立つから","寒く感じさせるため"],"a":1,"exp":"赤い血液を見続けた後に白い壁を見ると緑の残像が出るため、補色の青緑で目の疲労を軽減します。"},{"q":"同じ灰色でも、黒い背景の上では明るく、白い背景の上では暗く見える現象は？","c":["色相対比","同化現象","明度対比","彩度対比"],"a":2,"exp":"周囲の明るさによって中の色の明度が実際と異なって見える現象を明度対比といいます。"},{"q":"赤いネットに入ったミカンがより鮮やかなオレンジに見える現象は？","c":["明度対比","補色対比","面積効果","同化現象（フォン・ベゾルト効果）"],"a":3,"exp":"細かい模様や網目が隣接すると、中の色が周囲の色に近づいて見える同化現象が起きます。"},{"q":"同じ色でも、小さな見本より大きな壁に塗った方が明るく鮮やかに見える現象は？","c":["面積効果","プルキンエ現象","縁辺対比","継時対比"],"a":0,"exp":"面積が大きくなるほど明るい色はより明るく、暗い色はより暗く見える面積効果があります。"},{"q":"暗い場所では赤が暗く沈み、青や緑が相対的に明るく見える現象を何という？","c":["ハロー効果","プルキンエ現象","メリーゴーランド効果","ドップラー効果"],"a":1,"exp":"暗所視（桿体細胞）へ移行することで短波長の青緑系が明るく見えるのがプルキンエ現象です。"},{"q":"色相環で互いに正三角形を描く3色を組み合わせる配色技法は？","c":["スプリット・コンプリメンタリー","ダイアード","トライアド","テトラード"],"a":2,"exp":"色相環を3等分する位置の3色を使う配色をトライアドと呼びます。"},{"q":"ベース色の補色の「両隣」の2色を合わせる配色技法は？","c":["アナロガス","モノクロマティック","トライアド","スプリット・コンプリメンタリー"],"a":3,"exp":"補色の直接対比を少し和らげ、洗練された調和を作る分裂補色配色です。"},{"q":"同じ色相でトーン（明度・彩度）だけを変えてまとめる配色を何という？","c":["トーン・オン・トーン","カマイユ配色","ビコロール","トーン・イン・トーン"],"a":0,"exp":"同色相で明度差を大きくとる配色をトーン・オン・トーンと呼びます。"},{"q":"異なる色相でも「同じトーン」で揃えて調和させる配色を何という？","c":["アクセントカラー","トーン・イン・トーン","ドミナントカラー","トーン・オン・トーン"],"a":1,"exp":"色相が違ってもトーン（明度・彩度）を揃えることで統一感を出すのがトーン・イン・トーンです。"},{"q":"全体の配色に強すぎる対比があるとき、間に白・黒・グレーなどを挟んでまとめる技法は？","c":["レペティション","ドミナント","セパレーション","グラデーション"],"a":2,"exp":"強い色同士の間に無彩色や金銀などを挟み、分離・調和させる技法をセパレーションといいます。"},{"q":"ほぼ同じ色相・同じトーンの非常に似た色同士で構成する繊細な配色は？","c":["ビコロール","トリコロール","ダイアード","カマイユ配色"],"a":3,"exp":"一見すると単色に見えるほど近い色相・トーンでまとめる上品な配色をカマイユ配色といいます。"},{"q":"自然界の光の当たり方にならい、黄に近い色を高明度、青紫に近い色を低明度にする配色は？","c":["ナチュラル・ハーモニー","モノトーン","フォカマイユ","コンプレックス・ハーモニー"],"a":0,"exp":"自然の秩序に沿った心地よい調和をナチュラル・ハーモニーと呼びます。"},{"q":"PCCS（日本色研配色体系）の色相環は全部で何色相に分かれている？","c":["100色相","24色相","12色相","36色相"],"a":1,"exp":"PCCSは24色相と12の有彩色トーン＋無彩色で構成されています。"},{"q":"マンセル表色系で、色の3属性を並べる正しい順番は？","c":["H C/V","C V/H","H V/C（色相 明度/彩度）","V H/C"],"a":2,"exp":"マンセル表色系は H（色相）V（明度）/C（彩度）の順（例：5R 4/14）で表記します。"},{"q":"RGB（光）の「赤」と「緑」を同じ強さで混ぜると何色になる？","c":["マゼンタ","シアン","茶色","黄色"],"a":3,"exp":"光の加法混色では赤＋緑＝黄、緑＋青＝シアン、赤＋青＝マゼンタになります。"},{"q":"色の「色温度」が高い光（例：6500Kの昼光色）はどのような色み？","c":["青白い寒色寄り","オレンジがかった暖色","緑がかった色","紫がかった色"],"a":0,"exp":"色温度が低いほど赤み（電球色）、高いほど青み（昼光色）を帯びます。"},{"q":"印刷のCMYKで「K」は何を指す？","c":["コバルト（Kobalt）","キープレート（黒）","ケルビン（Kelvin）","カーキ（Khaki）"],"a":1,"exp":"KはKey plate（輪郭や文字を締める黒版）の頭文字です。"},{"q":"色みをほとんど含まず、くすんだ落ち着いた印象の「ダルトーン」の意味は？","c":["鮮やかな","透き通った","鈍い・くすんだ","真っ暗な"],"a":2,"exp":"dull（鈍い）の名の通り、中明度・中彩度の落ち着いたくすみカラーです。"},{"q":"パーソナルカラーで「オータム（秋）」に似合いやすい色の特徴は？","c":["青みのある鮮やかな原色","真っ白と真っ黒のみ","パステルピンクと水色","黄みを含んだ深みのあるアースカラー"],"a":3,"exp":"オータムはマスタード・カーキ・テラコッタなど温かく深みのある色が調和します。"},{"q":"パーソナルカラーで「ウィンター（冬）」に似合いやすい色の特徴は？","c":["はっきりした原色やモノトーン、アイシーカラー","黄みの強いオレンジ系","くすんだベージュ系","柔らかいサーモンピンク"],"a":0,"exp":"ウィンターは青みベースでコントラストがはっきりした鮮やかな色や黒白が得意です。"},{"q":"暖色系の部屋と寒色系の部屋では、体感温度にどれくらい差が出るとされる？","c":["まったく差はない","約2〜3℃","約10℃","約0.1℃"],"a":1,"exp":"色彩心理の実験では、暖色と寒色で体感温度に2〜3℃前後の差が出ると報告されています。"},{"q":"暖色系の空間は、寒色系の空間に比べて時間の経過をどう感じやすい？","c":["夜だけ短く感じる","まったく同じ","長く（遅く）感じやすい","短く（早く）感じやすい"],"a":2,"exp":"暖色は交感神経を刺激するため実際の時間より長く感じやすく、寒色は短く感じやすい傾向があります。"},{"q":"純色に「灰色（白＋黒）」を混ぜてできる色を何と呼ぶ？","c":["無彩色","純色","清色","中間色（濁色）"],"a":3,"exp":"純色にグレーを加えた色を中間色（濁色）と呼び、ソフト・ダルなどのトーンが該当します。"},{"q":"色相環で隣り合う色同士を組み合わせた、まとまりやすい配色を何という？","c":["類似色相配色（アナロガス）","補色配色","テトラード配色","トライアド配色"],"a":0,"exp":"隣り合う色相を使う類似色配色は自然で穏やかなまとまりを生みます。"},{"q":"2つの色を高コントラストで組み合わせた、明快でメリハリのある配色を何という？","c":["ドミナント","ビコロール","カマイユ","ナチュラル"],"a":1,"exp":"フランス語で2色を意味するビコロールは、明快なコントラストが特徴です。"},{"q":"太陽の自然光のもとでの見え方に近いほど数値が高くなる照明の指標は？","c":["ワット","ルーメン","演色性（Ra）","ヘルツ"],"a":2,"exp":"平均演色評価数（Ra）が100に近いほど、物の本来の色が自然に見えます。"},{"q":"色の「誘目性」とは何を指す？","c":["遠くから文字が読める度合い","色の美しさの度合い","見つけようとしたときの見やすさ","意識していなくても思わず目が引き寄せられる度合い"],"a":3,"exp":"誘目性は無意識に視線を集める力で、高彩度の暖色（赤・黄・橙）が特に高いです。"},{"q":"色相環で4色を正方形や長方形に配置して選ぶ配色は？","c":["テトラード","トライアド","モノクロマティック","ダイアード"],"a":0,"exp":"4色を使うテトラードは華やかですが、面積比を整えるのがコツです。"},{"q":"全体にある1つの色みを薄くかけて統一感を作る配色技法を何という？","c":["コンプレックス配色","ドミナントカラー配色","アクセント配色","セパレーション配色"],"a":1,"exp":"ドミナント（支配的）カラー配色は、共通の色みで画面全体に統一感を与えます。"},{"q":"同じ鮮やかな赤でも、グレーの背景に置くとより鮮やかに見える現象は？","c":["面積効果","明度対比","彩度対比","色相対比"],"a":2,"exp":"低彩度の背景に囲まれると中の色の彩度が高く見える彩度対比が働きます。"}],"hard":[{"q":"人間の網膜にあり、明るい場所で色を識別する視細胞を何と呼ぶ？","c":["双極細胞","桿体（かんたい）細胞","水平細胞","錐体（すいたい）細胞"],"a":3,"exp":"錐体細胞（L・M・Sの3種）が色の識別を担い、桿体細胞は暗所での明暗を担います。"},{"q":"自然の明度秩序とは逆に、黄寄りを暗く・青紫寄りを明るくする都会的な配色は？","c":["コンプレックス・ハーモニー","カマイユ","ナチュラル・ハーモニー","アナロガス"],"a":0,"exp":"あえて自然の秩序を逆転させて斬新・個性的な印象を作るのがコンプレックス・ハーモニーです。"},{"q":"ある色と別の色が、特定の光源下では同じ色に見えるのに別の光源では違って見える現象は？","c":["アノマリー","メタメリズム（条件等色）","クロマティック・アダプテーション","ブルーム効果"],"a":1,"exp":"店内の照明と屋外の太陽光で服の色が違って見える原因の一つがメタメリズムです。"},{"q":"照明の色が変わっても、脳が白い紙を「白」と認識し続けようとする働きを何という？","c":["同時対比","暗順応","色順応・色の恒常性","色収差"],"a":2,"exp":"電球色の部屋でも白い紙が白く見えるのは、視覚の色順応と色の恒常性によるものです。"},{"q":"Webアクセシビリティ（WCAG 2.1）で通常テキストのコントラスト比「AA基準」はいくつ以上？","c":["7.0：1","2.0：1","3.0：1","4.5：1"],"a":3,"exp":"WCAG AA基準は通常文字で4.5:1以上（大きい文字は3:1以上）、AAA基準は7:1以上です。"},{"q":"点描画のように、細かい色点を並べて離れた距離から網膜上で混色させる方法は？","c":["並置加法混色","減法混色","回転混色","透過混色"],"a":0,"exp":"スーラの点描画やテレビ画面のRGB画素、織物の玉虫効果などが並置加法混色です。"},{"q":"コマを高速回転させたとき、塗られた色同士が平均的な明るさで混ざって見える現象は？","c":["減法混色","継時加法混色（回転混色）","蛍光混色","並置混色"],"a":1,"exp":"時間差で視覚に届く光が混ざる継時加法混色（回転混色）で、明度は平均値になります。"},{"q":"日本の伝統色「利休鼠（りきゅうねず）」はどのような色みを帯びた灰色？","c":["赤みを帯びた灰","紫みを帯びた灰","緑みを帯びた灰","青みを帯びた灰"],"a":2,"exp":"利休鼠は千利休に由来する、わずかに緑みを帯びた渋い灰色です。"},{"q":"江戸時代に贅沢禁止令（奢侈禁止令）のもとで流行した「四十八茶百鼠」とは？","c":["赤と金の豪華な染色法","着物と帯の配色ルール","藍染の48工程","茶色と鼠色の多彩なバリエーション"],"a":3,"exp":"派手な色が禁じられた江戸の庶民が、茶色やグレーの繊細なニュアンスで粋を楽しんだ文化です。"},{"q":"カマイユ配色よりわずかに色相やトーンに変化をつけ、さりげないコントラストを作る技法は？","c":["フォカマイユ配色","ビコロール配色","トリコロール配色","スプリット配色"],"a":0,"exp":"フォ（偽の）カマイユと呼ばれ、カマイユより少しだけ変化を加えた洗練配色です。"},{"q":"PCCSのトーン記号で「ltg（ライトグレイッシュ）」と「dkg（ダークグレイッシュ）」の共通点は？","c":["純色を含む","低彩度である","中明度である","高彩度である"],"a":1,"exp":"グレイッシュ系トーン（p・ltg・g・dkg）はいずれも低彩度の落ち着いた色調です。"},{"q":"ゲーテの『色彩論』で、面積比の調和として示された「黄：紫」の理想的な比率は？","c":["2：5","1：1","1：3（黄が小さく紫が大きい）","3：1（黄が大きく紫が小さい）"],"a":2,"exp":"ゲーテは光の強さ（明度）に応じ、黄9：紫3の逆比である面積比1：3で釣り合うとしました。"},{"q":"オストワルト表色系がすべての色を構成する要素として定義した3つの量とは？","c":["色相・明度・彩度","赤・緑・青","波長・輝度・反射率","白色量・黒色量・純色量"],"a":3,"exp":"オストワルト表色系は W（白）＋ B（黒）＋ C（純色）＝ 100％ で色を定義します。"},{"q":"カラーユニバーサルデザイン（CUD）で、特に見分けにくくなりやすい色の組み合わせは？","c":["赤と緑","白と黒","青と黄色","濃紺と白"],"a":0,"exp":"P型・D型色覚では赤と緑の区別がつきにくいため、色だけでなく形や明度差の併用が重要です。"},{"q":"隣接する2色の境界線付近で、明るい側がより明るく・暗い側がより暗く見える現象は？","c":["同化現象","縁辺対比（マッハバンド）","色順応","面積効果"],"a":1,"exp":"グラデーションの境界が強調されて見える縁辺対比は視覚の輪郭強調機能によるものです。"},{"q":"人間の可視光線の波長範囲はおおよそどれくらい？","c":["10〜100nm","800〜1200nm","380〜780nm","100〜300nm"],"a":2,"exp":"約380nm（紫）から約780nm（赤）の電磁波を人間の目は色として知覚します。"},{"q":"赤・緑・青のうち、可視光線で最も波長が短い色は？","c":["すべて同じ","緑","赤","青"],"a":3,"exp":"紫〜青が短波長（約380〜480nm）、赤が長波長（約620〜780nm）です。"},{"q":"CIE L*a*b*（エルスター・エースター・ビースター）表色系で「a*」のプラス方向が表す色は？","c":["赤方向","白方向","黄方向","青方向"],"a":0,"exp":"L*は明度、a*は＋赤/−緑、b*は＋黄/−青を表す均等色空間です。"},{"q":"Webデザインなどで使われるCSSの16進数カラーコード「#808080」は何色？","c":["真っ黒","中間的なグレー","真っ白","濃い赤"],"a":1,"exp":"R・G・Bがすべて同じ値（0x80＝128）なので無彩色のグレーになります。"},{"q":"CSSカラーコード「#FF00FF」は何色？","c":["黄色","シアン","マゼンタ","オレンジ"],"a":2,"exp":"赤（FF）と青（FF）が最大、緑が0のため鮮やかなマゼンタになります。"},{"q":"「ヘルムホルツ・コールラウシュ効果」とはどのような視覚現象？","c":["暗いほど色が鮮やかに見える","赤より青が大きく見える","補色を見ると目が疲れる","同じ輝度でも彩度が高い色ほど明るく感じる"],"a":3,"exp":"物理的な明るさ（輝度）が同じでも、高彩度の純色ほど明るく感じられる現象です。"},{"q":"「ベゾルト・ブリュッケ現象」では、光の強度（明るさ）を上げると赤や緑はどう見えやすい？","c":["黄色っぽく見える","紫っぽく見える","黒っぽく見える","青っぽく見える"],"a":0,"exp":"光が強くなると長〜中波長は黄寄りに、短波長は青寄りに色相がずれて見えます。"},{"q":"日本の伝統色「勝色（かちいろ）」は本来どんな色？","c":["黄金色","黒に近いほど濃い藍色","鮮やかな赤","明るい緑"],"a":1,"exp":"藍を何度も搗（か）ち込んで染めた極濃の紺色で、鎌倉武士が「勝ち」に通じる縁起色として好みました。"},{"q":"フランスの伝統色「セルリアンブルー」の語源（ラテン語 caeruleum）の意味は？","c":["青い宝石","深い海","澄んだ青空","氷河"],"a":2,"exp":"ラテン語の「空・天」に由来する、やや緑みを帯びた澄んだ青色です。"},{"q":"ルネサンス期に金よりも高価とされ、ラピスラズリから作られた青色顔料は？","c":["プルシアンブルー","インディゴ","コバルトブルー","ウルトラマリン"],"a":3,"exp":"「海を越えてきた青」を意味するウルトラマリンは聖母マリアの衣などに使われました。"},{"q":"イッテンの色相環で基本となる3原色（第一次色）は？","c":["赤・黄・青","橙・緑・紫","赤・緑・青","シアン・マゼンタ・黄"],"a":0,"exp":"バウハウスで教えたヨハネス・イッテンは、赤・黄・青を第一次色とする12色相環を考案しました。"},{"q":"マンセル表色系で「N5」と表記される色はどのような色？","c":["真っ黒","中間の明るさの無彩色（グレー）","鮮やかな緑","真っ白"],"a":1,"exp":"NはNeutral（無彩色）を表し、N0が理想黒、N10が理想白、N5はその中間のグレーです。"},{"q":"色覚の「反対色説（ヘリングの説）」で対になる3組の組み合わせとして正しいものは？","c":["橙-青、緑-紫、白-黒","赤-青、黄-緑、白-黒","赤-緑、黄-青、白-黒","赤-黄、青-紫、白-黒"],"a":2,"exp":"ヘリングは赤-緑、黄-青、白-黒の3対の反対色過程で色覚を説明しました。"},{"q":"同じ色でも「白背景」と「黒背景」で彩度の見え方が変わる理由に最も関係するのは？","c":["残像の消失","色温度の差","波長の伸縮","明度対比と周囲のコントラスト"],"a":3,"exp":"黒背景では色の明るさが際立ち鮮やかな宝石のように見え、白背景では落ち着いて引き締まって見えます。"},{"q":"「アブニー効果」とは、純色に白い光を混ぜて彩度を下げたとき何が変化する現象？","c":["彩度だけでなく色相もわずかにずれて見える","無彩色にならない","補色に反転する","明度が急激に下がる"],"a":0,"exp":"白色光を混ぜると彩度が下がるだけでなく、多くの色でわずかに色相が変化して知覚されます。"},{"q":"ファッションやデザインで多用される「グレージュ」は何色と何色の合成語？","c":["グリーン＋ベージュ","グレー＋ベージュ","グリーン＋ルージュ","グレー＋オレンジ"],"a":1,"exp":"グレー（灰）とベージュを混ぜた上品なニュートラルカラーがグレージュです。"},{"q":"「エクリュ（écru）」が表す色として最も近いものは？","c":["鮮やかな黄緑","くすんだ水色","漂白していない生成り（きなり）色","濃い赤紫"],"a":2,"exp":"フランス語で「未加工の・生（き）の」を意味し、麻や綿の自然な生成り色を指します。"},{"q":"色差を表す指標「ΔE（デルタE）」の値が小さいほど何を意味する？","c":["彩度が高い","2色の違いが大きい","明度が高い","2色が人間の目で見てより近い"],"a":3,"exp":"ΔEは2つの色の距離を表し、値が1.0未満だと人間の目ではほとんど見分けがつかないレベルです。"}]},"fashion":{"easy":[{"q":"骨格診断の基本3タイプは「ストレート」「ウェーブ」と、あと1つは？","c":["ナチュラル","モダン","クラシック","エレガント"],"a":0,"exp":"骨格診断はストレート・ウェーブ・ナチュラルの3タイプが基本です。"},{"q":"上下を同じ色・素材で揃えて着るスタイルを何という？","c":["タックイン","セットアップ","レイヤード","オーバーサイズ"],"a":1,"exp":"上下お揃いの服を組み合わせて着るスタイルをセットアップと呼びます。"},{"q":"服を重ね着するコーディネートのことを何という？","c":["モノトーン","ミニマル","レイヤード","ワントーン"],"a":2,"exp":"シャツの上にベストやニットを重ねるなど、重ね着をレイヤードといいます。"},{"q":"白・黒・グレーだけでまとめるコーディネートを何という？","c":["アースカラーコーデ","ペールトーンコーデ","マルチカラーコーデ","モノトーンコーデ"],"a":3,"exp":"無彩色（白・黒・灰）で統一するスタイルがモノトーンコーデです。"},{"q":"トレンチコートの「トレンチ（trench）」の本来の意味は？","c":["塹壕（ざんごう）","ロンドン","雨具","探偵"],"a":0,"exp":"第一次世界大戦時にイギリス軍が塹壕戦で着用した防水コートが起源です。"},{"q":"シャツの裾をパンツやスカートの中に入れる着こなしを何という？","c":["ブラウジング","タックイン","ロールアップ","ドロップショルダー"],"a":1,"exp":"ウエスト位置をはっきりさせ脚長効果も出しやすい着こなしがタックインです。"},{"q":"「カーディガン」の名称の由来になったものは？","c":["羊毛の種類","ボタンの形状","イギリスのカーディガン伯爵","イタリアの港町"],"a":2,"exp":"クリミア戦争で負傷兵が着脱しやすいよう前開きニットを考案したカーディガン伯爵に由来します。"},{"q":"ジーンズ生地（デニム）の語源になったフランスの都市は？","c":["マルセイユ","リヨン","パリ","ニーム（Nîmes）"],"a":3,"exp":"「ニームのサージ（serge de Nîmes）」が縮まってデニム（denim）になりました。"},{"q":"靴ひもがなく、足をすっと入れて履ける革靴の代表は？","c":["ローファー","オックスフォード","ダービー","ワークブーツ"],"a":0,"exp":"ローファーはひもを結ばず着脱できるスリッポン型の革靴で、「怠け者」が語源です。"},{"q":"ジャケットやコートの襟の折り返し部分を何と呼ぶ？","c":["カフス","ラペル","ヘム","ヨーク"],"a":1,"exp":"ジャケットの下襟（折り返し部分）をラペルと呼びます。"},{"q":"シャツの袖口の部分を何と呼ぶ？","c":["ラペル","プリーツ","カフス","カラー"],"a":2,"exp":"シャツの袖口がカフス、襟がカラーです。"},{"q":"「ボーダー柄」と「ストライプ柄」、横縞（よこじま）は一般にどちら？","c":["どちらも縦縞","ストライプ","どちらも斜め縞","ボーダー"],"a":3,"exp":"日本のファッション用語では横縞をボーダー、縦縞をストライプと呼び分けます。"},{"q":"服のコーディネートで「差し色」を入れる目的として正しいものは？","c":["視線を集めてメリハリや華やかさを出す","全体をぼやけさせる","季節感をなくす","服を小さく見せる"],"a":0,"exp":"バッグや靴・小物などに少量の差し色を入れると全体が引き締まります。"},{"q":"Tシャツの首元が丸く開いた定番の形を何ネックという？","c":["Vネック","クルーネック","ボートネック","タートルネック"],"a":1,"exp":"船員（クルー）が着ていた丸首セーターに由来するのがクルーネックです。"},{"q":"首元が横に広く浅く開いていて、船底のような形の襟ぐりは？","c":["ハイネック","Uネック","ボートネック","スクエアネック"],"a":2,"exp":"鎖骨がきれいに見え、ボーダーカットソーなどにも多いのがボートネックです。"},{"q":"「チノパン」の主な素材はどれ？","c":["シルク","ウール100%","リネン100%","綿（コットン）のツイル生地"],"a":3,"exp":"チノクロスと呼ばれる丈夫な綿の綾織り（ツイル）生地で作られたパンツです。"},{"q":"麻（リネン）素材の服が夏に人気の理由は？","c":["通気性・吸湿性・速乾性に優れている","伸縮性が非常に高い","シワがまったく付かない","重くて風を通さない"],"a":0,"exp":"リネンはさらっとした肌触りで涼しく、夏服の定番天然素材です。"},{"q":"「カシミヤ」は何の動物の毛から作られる高級素材？","c":["ウサギ","カシミヤヤギ","アルパカ","羊"],"a":1,"exp":"カシミヤヤギのうぶ毛から作られ、軽くて非常に暖かいのが特徴です。"},{"q":"パンツの裾を折り返して足首を見せる着こなしを何という？","c":["プリーツ","ドレープ","ロールアップ","タックアウト"],"a":2,"exp":"ロールアップで足首を見せると抜け感が出てすっきり見えます。"},{"q":"ベージュ・カーキ・ブラウンなど自然界の土や木を思わせる色群を何という？","c":["ネオンカラー","ビビッドカラー","キャンディカラー","アースカラー"],"a":3,"exp":"自然の風景を連想させる落ち着いた色合いをアースカラーと呼びます。"},{"q":"「パーカー（フーディー）」のフードが付いていないトレーナー型を一般に何という？","c":["スウェット（プルオーバー）","チュニック","カーディガン","ポロシャツ"],"a":0,"exp":"フードなしのかぶり型スウェットをトレーナーやスウェットプルオーバーと呼びます。"},{"q":"「3首を見せる」と着やせ・抜け感が出ると言われる3つの部位は？","c":["肩・腰・膝","首・手首・足首","首・肘・腰","手首・膝・かかと"],"a":1,"exp":"体の細い部分である首・手首・足首を程よく出すと全体がすっきり見えます。"},{"q":"Aラインシルエットとは、どのような形の着こなし？","c":["上下とも極端に細い","上下ともゆったりしている","上半身がコンパクトで裾に向かって広がる","上半身が広く下が細い"],"a":2,"exp":"アルファベットのAのように、下に向かって広がる女性らしく安定したシルエットです。"},{"q":"Iラインシルエットの主な視覚効果は？","c":["身長を低く見せる","横に広く見せる","丸みを強調する","縦長に見せてスタイルアップする"],"a":3,"exp":"上下をすっきり直線的にまとめるIラインは、縦長効果でほっそり見せます。"},{"q":"Yラインシルエットの組み合わせとして典型的なものは？","c":["オーバーサイズトップス×細身パンツ","コンパクトトップス×ワイドパンツ","クロップド丈×フレアスカート","タイトトップス×タイトスカート"],"a":0,"exp":"上にボリュームを持たせ、下を細く締めるのがYラインシルエットです。"},{"q":"革靴やバッグで「スエード」とはどのような革？","c":["合成ビニール","革の裏面を起毛させた柔らかい革","ワニの型押し革","つやのあるエナメル革"],"a":1,"exp":"革の内側（床面）をやすりで起毛させた、温かみのあるマットな質感の革です。"},{"q":"フォーマルな場面で男性のジャケットの一番下のボタンはどうするのが基本マナー？","c":["一番上だけ開ける","気分で変える","開けておく（アンボタンマナー）","必ず留める"],"a":2,"exp":"シングルスーツの一番下のボタンはシルエットを崩さないよう外しておくのが基本です。"},{"q":"「トータルコーディネート」で、色数を何色以内に抑えるとまとまりやすいとされる？","c":["7色以上","必ず1色のみ","10色以上","3色以内（無彩色を除く場合あり）"],"a":3,"exp":"全体の配色の軸を3色以内に収めると、洗練された統一感が出やすくなります。"},{"q":"「マキシ丈」のスカートやワンピースの長さはどれくらい？","c":["くるぶし〜足首までの超ロング丈","ふくらはぎの中央","ひざ下","ひざ上"],"a":0,"exp":"マキシ丈はくるぶし近くまである最も長い丈を指します。"},{"q":"「ミュール」とはどのような形の靴？","c":["つま先が開いた長靴","かかと部分がオープンでつっかけて履く靴","ひも付きのランニングシューズ","足首まで覆うブーツ"],"a":1,"exp":"かかとが開いていて脱ぎ履きしやすく、抜け感のある靴がミュールです。"},{"q":"「ペプラム」とは服のどの部分に付くフリル・フレアのデザイン？","c":["襟元","袖口","ウエスト周り","足首"],"a":2,"exp":"ウエストから裾にかけて広がるデザインで、腰位置を高く見せる効果があります。"},{"q":"「ボア」素材の特徴として正しいものは？","c":["透け感のある薄い生地","つるつるした光沢素材","防水ゴム素材","羊の毛のようにもこもこした起毛素材"],"a":3,"exp":"ふんわりと暖かく秋冬のアウターや小物に人気の起毛素材です。"},{"q":"「シアー素材」とはどのような生地？","c":["透け感のある薄手の生地","金属糸だけの生地","デニム生地","極厚のウール生地"],"a":0,"exp":"シアー（sheer）は「透き通る」という意味で、軽やかな重ね着に使われます。"},{"q":"「ワントーンコーデ」とはどのような着こなし？","c":["柄物だけを重ねる","同じ色や近い色調で全身をまとめる","1着だけ着る","黒しか着ない"],"a":1,"exp":"ベージュ系やグレー系など同系色・同トーンで統一し、素材感の差で奥行きを出すコーデです。"}],"medium":[{"q":"骨格「ストレート」タイプに似合いやすいとされる服の特徴は？","c":["フリルやシフォンなど柔らかい素材","ハイウエストの切り替え","ハリのある上質素材・ジャストサイズ・Vネック","極端なオーバーサイズのみ"],"a":2,"exp":"立体的な体型のストレートは、すっきりしたIラインやハリ素材・Vネックが得意とされます。"},{"q":"骨格「ウェーブ」タイプに似合いやすいとされる特徴は？","c":["ドロップショルダーの厚手ニット","超ロングのダボダボコート","硬くて厚いデニム一択","柔らかい素材・ハイウエスト・首元を華やかにするデザイン"],"a":3,"exp":"下重心になりやすいウェーブは、視線を上に集めるハイウエストや軽やかな素材が調和します。"},{"q":"骨格「ナチュラル」タイプに似合いやすいとされる特徴は？","c":["リネンやざっくりニットなど風合いある素材・ゆったりサイズ","ぴたぴたのボディコン","リボンやレース中心の甘い服","極端に短いミニ丈"],"a":0,"exp":"フレーム感がしっかりしたナチュラルは、ラフなサイズ感や天然素材の風合いを格好よく着こなせます。"},{"q":"シャツをインしたあと、少しだけ引き出してウエスト周りに自然なゆとりを作る技は？","c":["プリーツ","ブラウジング","ギャザー","シャーリング"],"a":1,"exp":"ブラウジングをするとお腹周りをカバーしつつこなれた印象になります。"},{"q":"「フレンチタック（前だけイン）」の主な効果は？","c":["襟を立てる","背中を全部隠す","脚長効果を出しつつヒップ周りをカバーできる","袖を短く見せる"],"a":2,"exp":"前裾の一部だけインすることで、重心を上げながら後ろ姿の安心感も両立できます。"},{"q":"ジャケットの肩の縫い目が本来の肩の位置より下に落ちているデザインは？","c":["フレンチスリーブ","セットインスリーブ","パフスリーブ","ドロップショルダー"],"a":3,"exp":"ドロップショルダーはリラックス感や今っぽい抜け感を演出します。"},{"q":"首元から脇の下にかけて斜めに縫い目があり、腕を動かしやすい袖の形は？","c":["ラグランスリーブ","ドルマンスリーブ","セットインスリーブ","キャップスリーブ"],"a":0,"exp":"ベースボールTシャツやトレンチコートに多いラグランスリーブは肩幅を問わず着やすいです。"},{"q":"パンツの腰回りに入った「タック（プリーツ）」の役割は？","c":["ポケットをなくす","腰・太もも周りにゆとりと立体感を生む","丈を短くする","裾を細くする"],"a":1,"exp":"タックがあることで動きやすく、きれいめなドレープも生まれます。"},{"q":"太ももから裾にかけて徐々に細くなるシルエットのパンツは？","c":["バギーパンツ","フレアパンツ","テーパードパンツ","ワイドパンツ"],"a":2,"exp":"テーパードは腰回りが楽なのに足首に向かって細くなり、美脚見えしやすい定番形です。"},{"q":"「ローゲージニット」と「ハイゲージニット」、編み目が細かくきれいめなのは？","c":["ローゲージ","どちらも同じ","ミドルゲージが一番細かい","ハイゲージ"],"a":3,"exp":"ハイゲージは細い糸で細かく編んだ上品なニット、ローゲージは太い糸のざっくり編みです。"},{"q":"チェック柄のうち、太い線と細い線が交差する英国の伝統柄（千鳥格子）は？","c":["ハウンドトゥース","タータンチェック","ギンガムチェック","マドラスチェック"],"a":0,"exp":"英語では犬の牙に見えることからハウンドトゥース、日本では千鳥が飛ぶ姿から千鳥格子と呼ばれます。"},{"q":"「ヘリンボーン」柄の名前の由来は？","c":["鷲の羽","ニシンの骨","クジラの尾","馬の蹄"],"a":1,"exp":"開きにしたニシンの骨（herring bone）に似たV字の杉綾織りが由来です。"},{"q":"「グレンチェック」は元々どの地域の伝統的な柄？","c":["イタリア・ミラノ","アメリカ・ニューヨーク","スコットランド","フランス・プロヴァンス"],"a":2,"exp":"スコットランドのアーカート渓谷（グレン）に由来する、千鳥格子とヘアラインを組み合わせた柄です。"},{"q":"「ペイズリー柄」の特徴的なモチーフの形は？","c":["水玉","市松模様","星形","勾玉（まがたま）・松かさのような涙滴形"],"a":3,"exp":"インドのカシミール地方に起源を持ち、スコットランドのペイズリー市で量産されたのが名前の由来です。"},{"q":"革靴のデザインで、つま先に横一文字の縫い目がある最もフォーマルな形は？","c":["ストレートチップ","Uチップ","プレーントゥ","ウイングチップ"],"a":0,"exp":"内羽根の黒ストレートチップは冠婚葬祭すべてに対応できる最も格式高い革靴です。"},{"q":"革靴の「内羽根（バルモラル）」と「外羽根（ブラッチャー）」、よりフォーマルなのは？","c":["同じ","内羽根","スリッポンが一番フォーマル","外羽根"],"a":1,"exp":"靴ひもを通す羽根が甲に内蔵された内羽根の方がドレッシーでフォーマル度が高いです。"},{"q":"スーツの背中の裾にある切れ込み（ベント）のうち、左右に2本入っているのは？","c":["センターベント","ノーベント","サイドベンツ","フックベント"],"a":2,"exp":"英国調スーツに多いサイドベンツは動きやすく、ポケットに手を入れてもシルエットが崩れにくいです。"},{"q":"ファッション用語「フレンチカジュアル」の定番アイテムの組み合わせとして近いものは？","c":["全身ジャージ","派手なロゴT×ダメージジーンズ","タキシードのみ","ボーダー・トレンチ・バレエシューズなど上品でシンプルな定番"],"a":3,"exp":"気取らない定番アイテムをサイズ感や小物使いで上品に着こなすのがフレンチカジュアルです。"},{"q":"「きれいめカジュアル」を作る基本バランスとしてよく言われる考え方は？","c":["ドレス（きれいめ）とカジュアルをほどよくミックスする","全身カジュアル100%","全身フォーマル100%","柄物を3つ以上重ねる"],"a":0,"exp":"例：ジャケット×デニム、シャツ×スニーカーのようにドレス要素とカジュアル要素を混ぜると洗練されます。"},{"q":"「トラッド（トラディショナル）」スタイルの代表例は？","c":["スポーツウェア全身","紺ブレ・チェック柄・ローファーなど伝統的スタイル","サイバーパンク","エスニック民族衣装"],"a":1,"exp":"英国やアメリカ東海岸の伝統的な学園・紳士服にルーツを持つ普遍的なスタイルです。"},{"q":"「メランジ（杢調）」生地とはどのような見た目？","c":["鏡のような光沢","完全に単色のベタ塗り","2色以上の糸が混ざり合った霜降り調の奥行きある表情","穴あきレース"],"a":2,"exp":"フランス語で「混合」を意味し、グレーなどのメランジは柔らかな立体感が出ます。"},{"q":"「コーデュロイ」の生地表面にある縦のうね（畝）の太さについて、一般にカジュアル感が強いのは？","c":["うねがないもの","細うね","横うね","太うね"],"a":3,"exp":"太うねは温かみとカジュアル感が強く、細うねほどすっきりきれいめな印象になります。"},{"q":"ジーンズの「セルビッジ（赤耳）」とはどの部分を指す？","c":["旧式織機で織られた生地の端のほつれ止め部分","ボタンフライ","ベルトループ","ポケットの金具"],"a":0,"exp":"裾をロールアップしたときに見える赤いステッチ入りの生地端が特徴です。"},{"q":"「アンクルパンツ」の裾丈はどのあたり？","c":["床に擦る丈","くるぶし丈","太もも丈","ひざ下"],"a":1,"exp":"くるぶしが軽く見える丈で、スニーカーにもローファーにも合わせやすいです。"},{"q":"「ビスチェ」とはもともと何に由来するアイテム？","c":["スポーツ用レギンス","レインポンチョ","肩ひものないコルセット風のトップス","軍用コート"],"a":2,"exp":"現代ではTシャツやシャツの上に重ねるレイヤードアイテムとして人気です。"},{"q":"「ジレ」とはフランス語で何のアイテムを指す？","c":["スカーフ","手袋","ロングブーツ","袖のないベスト（チョッキ）"],"a":3,"exp":"羽織るだけで縦ラインを強調し、普段のTシャツコーデを格上げできるアイテムです。"},{"q":"「サコッシュ」の元々の用途は？","c":["自転車ロードレースの補給食入れ","釣り具入れ","登山用の大型リュック","パーティー用の宝石箱"],"a":0,"exp":"軽量で薄く、斜め掛けして素早く物を取り出せるのが特徴です。"},{"q":"「エスパドリーユ」の靴底に使われる伝統的な素材は？","c":["鉄板","ジュート（麻ひも）を編んだソール","厚手のフェルト","コルクのみ"],"a":1,"exp":"スペインや南仏発祥の夏靴で、麻底の涼しげなリゾート感が魅力です。"},{"q":"「バイカラー」とはどのような配色デザイン？","c":["1色のみ","虹色の7色","2色の切り替えデザイン","迷彩柄"],"a":2,"exp":"バッグや靴、ニットなどで2色をコントラストよく切り替えたデザインを指します。"},{"q":"「ドレープ感」がある服とはどのような特徴？","c":["硬く直立する","伸縮がまったくない","ゴワゴワしている","布が重みでしなやかに垂れ、優雅なひだができる"],"a":3,"exp":"レーヨンやシルク、とろみポリエステルなどに見られる上品な落ち感です。"},{"q":"「ノーカラージャケット」の最大の特徴は？","c":["襟（カラー）がないすっきりした首元","色がない","ボタンが10個ある","袖がない"],"a":0,"exp":"首元がすっきりしており、タートルネックやスカーフ、ネックレスと合わせやすいです。"},{"q":"「アンサンブルニット」とは通常どんなセットを指す？","c":["ニット帽とマフラー","同じ素材のカーディガンとインナーニットの2点セット","靴下3足組","セーターとジーンズ"],"a":1,"exp":"単品でも重ね着でも使え、オフィスからきれいめカジュアルまで重宝します。"},{"q":"顔周りの印象を明るく見せたいとき、トップスに選ぶと効果的なのは？","c":["帽子で顔を隠す","必ず真っ黒","自分のパーソナルカラーに合う明るい色や白のレフ板効果","靴だけ派手にする"],"a":2,"exp":"顔に近いトップスの色は光を反射するため、似合う明るい色を選ぶと顔色がぱっと華やぎます。"}],"hard":[{"q":"「シャネル」が1920年代に発表し、喪服だった黒を洗練された定番ドレスに変えた名作は？","c":["サファリルック","ニュールック","モンドリアンドレス","リトルブラックドレス"],"a":3,"exp":"ココ・シャネルは黒を女性を最も美しく見せるモダンな色として定着させました。"},{"q":"1947年にクリスチャン・ディオールが発表し、細いウエストと豊かなフレアスカートで一世を風靡したスタイルは？","c":["ニュールック","ギャルソンヌ・ルック","ミニマリズム","モッズ・ルック"],"a":0,"exp":"戦後の物資不足の反動もあり、優雅で女性的な「ニュールック」が世界中で大流行しました。"},{"q":"イヴ・サンローランが1966年に発表し、女性ファッションに革命を起こしたタキシードスタイルは？","c":["ラ・モード","ル・スモーキング","ル・クラシック","ル・シック"],"a":1,"exp":"男性の礼服を女性用に仕立てた「ル・スモーキング」は現代のパンツスーツの礎となりました。"},{"q":"1960年代のロンドンでミニスカートを世界に広めたデザイナーとして有名なのは？","c":["ココ・シャネル","エルザ・スキャパレリ","マリー・クワント","マドレーヌ・ヴィオネ"],"a":2,"exp":"スウィンギング・ロンドンの象徴としてマリー・クワントがミニスカートを大流行させました。"},{"q":"「バイアスカット」を開発し、布の斜め方向の伸縮を活かした優雅なドレスで知られるデザイナーは？","c":["ジョルジオ・アルマーニ","ジャンポール・ゴルチエ","ラルフ・ローレン","マドレーヌ・ヴィオネ"],"a":3,"exp":"「バイアスカットの女王」ヴィオネは、コルセットなしで体に沿う流麗な服を生み出しました。"},{"q":"布地の三原組織（基本の織り方3種）は「平織り」「綾織り（ツイル）」と、あと1つは？","c":["朱子織り（サテン）","天竺編み","鹿の子編み","フライス編み"],"a":0,"exp":"平織り（ブロード等）・綾織り（デニム等）・朱子織り（サテン）が織物の三原組織です。"},{"q":"「ブロード」生地の特徴として正しいものは？","c":["起毛したウール地","細い糸で密に平織りした滑らかなシャツ地","ざっくりした厚手の綾織り","伸縮性の高いニット地"],"a":1,"exp":"ドレスシャツの定番であるブロードは、光沢とハリがありフォーマル度が高い生地です。"},{"q":"「オックスフォード」生地の特徴は？","c":["防水ナイロン","光沢のあるシルクサテン","縦横2本ずつ引き揃えた平織り（斜子織り）で丈夫かつ通気性がよい","極薄のオーガンジー"],"a":2,"exp":"ボタンダウンシャツの定番生地で、程よい厚みとカジュアルな風合いが魅力です。"},{"q":"「シャンブレー」と「デニム」の織り方の違いとして正しいものは？","c":["まったく同じ織り方","どちらも朱子織り","シャンブレーはニット、デニムは平織り","シャンブレーは平織り、デニムは綾織り"],"a":3,"exp":"どちらも縦に色糸・横に白糸を使いますが、シャンブレーは薄手で軽い平織りです。"},{"q":"高級シャツ生地の番手表記「100番手双糸（100/2）」の数字が大きいほど何を意味する？","c":["糸が細く滑らかで光沢がある","糸が太くゴワゴワしている","生地が重い","洗濯すると必ず縮む"],"a":0,"exp":"綿番手は数字が大きいほど細い糸を意味し、双糸（2本撚り）にすることで強度と光沢を両立します。"},{"q":"「グッドイヤーウェルト製法」で作られた革靴の最大の利点は？","c":["完全にゴム製である","靴底（ソール）の交換修理が何度もでき長く履ける","重さが100g未満","使い捨てで安い"],"a":1,"exp":"ウェルト（細革）を介して底を縫い付けるため、オールソール交換ができ履き込むほど足に馴染みます。"},{"q":"「マッケイ製法」の革靴の特徴は？","c":["靴底が厚く登山向き","縫い目が一切ない","返り（屈曲性）がよく軽快でシャープなシルエット","非常に重く硬い"],"a":2,"exp":"イタリア靴に多く、軽くて最初から足馴染みが良いのが特徴です。"},{"q":"ジャケットの襟「ピークドラペル」の特徴は？","c":["襟がない","襟が丸い","下襟が下向きに開く標準形","下襟の先が鋭く上向きに尖っている"],"a":3,"exp":"タキシードやダブルジャケットに多く、華やかで格式高い印象を与えます。"},{"q":"スーツの「フルキャンバス（総毛芯）仕立て」とは？","c":["前身頃の全面に馬毛などの毛芯を縫い込み立体感を出す","接着芯だけで貼る","帆布だけで作る","裏地を一切つけない"],"a":0,"exp":"高級テーラリングの象徴で、胸の立体的なボリュームと着心地の柔らかさが長持ちします。"},{"q":"「クワイエット・ラグジュアリー」とはどのようなファッショントレンド？","c":["蛍光色中心の派手な服","ロゴを控えめにし、上質な素材と仕立ての良さで魅せる静かな高級感","大きなブランドロゴを全面に出す","ヴィンテージのダメージ加工のみ"],"a":1,"exp":"主張しすぎない色と極上の素材・シルエットで品格を演出するスタイルです。"},{"q":"「ノームコア（Normcore）」が意味するスタイルは？","c":["中世ヨーロッパ風のドレス","未来的なメタリック服","究極の普通・飾らないベーシックを洗練して着る","派手なストリート系"],"a":2,"exp":"Normal（普通）＋Hardcore（徹底的）の造語で、究極のベーシックを指します。"},{"q":"「プレッピー」スタイルと「アイビー」スタイルの違いとして一般的に言われるのは？","c":["どちらもフランス発祥","プレッピーは黒しか着ない","アイビーはスポーツ専用","プレッピーは名門私立高校（プレップスクール）由来で少し自由・カラフル"],"a":3,"exp":"アイビーは米東部名門大学、プレッピーはその進学予備校生風の少し遊び心ある着崩しが特徴です。"},{"q":"「フレンチシック」の象徴としてよく挙げられる「エフォートレス」の意味は？","c":["頑張りすぎない・肩の力が抜けた自然なおしゃれ","何時間もかけて完璧に作り込む","運動着だけで過ごす","流行をすべて無視する"],"a":0,"exp":"抜け感がありながら品がある、自然体な洗練スタイルを指します。"},{"q":"天然繊維の中で「キュプラ（ベンベルグ）」は何を原料とした再生繊維？","c":["石油","コットンリンター（綿の種の周りのうぶ毛）","蚕の繭","羊毛"],"a":1,"exp":"高級ジャケットの裏地に使われ、静電気が起きにくく吸放湿性と滑りに優れています。"},{"q":"「ハリスツイード」を名乗るために必須の条件は？","c":["ロンドン中心部で機械織りされる","ポリエステルを30%混ぜる","スコットランドのアウター・ヘブリディーズ諸島で島民が手織りし認定を受ける","イタリア産ウールを使う"],"a":2,"exp":"英国議会法で保護された伝統織物で、オーブ（宝珠）の認定マークが品質の証です。"},{"q":"「ダブルモンクストラップ」とはどのような革靴？","c":["かかとにベルトがある","靴ひもが2本ある","つま先が2つに分かれている","甲の部分を2つのバックル付きベルトで留める革靴"],"a":3,"exp":"修道士（モンク）の靴が由来で、ドレッシーさと程よい個性を兼ね備えています。"},{"q":"「サルトリア（Sartoria）」とはイタリア語で何を意味する？","c":["仕立て屋・テーラー","靴工場","染色工房","ファッション雑誌"],"a":0,"exp":"ナポリやミラノの伝統的な紳士服仕立て文化を語る際に使われます。"},{"q":"「オートクチュール」を公式に名乗ることができるのはどの機関の認可を受けたメゾン？","c":["ミラノ商工会議所","パリ・クチュール組合（サンディカ）","ニューヨーク市役所","国際オリンピック委員会"],"a":1,"exp":"厳格な基準（パリのアトリエや職人規模、年2回のコレクション等）を満たす必要があります。"},{"q":"「プレタポルテ（Prêt-à-porter）」の本来の意味は？","c":["古着・ヴィンテージ","舞台衣装","高級既製服（すぐ着られる服）","完全オーダーメイド"],"a":2,"exp":"フランス語で「着る準備ができている」を意味し、デザイナーズ既製服を指します。"},{"q":"「アズーロ・エ・マローネ」とはイタリアで愛される何色と何色の配色？","c":["緑と白","赤と黒","紫と金","青（紺）と茶色"],"a":3,"exp":"空の青（Azzurro）と栗の茶（Marrone）の組み合わせは、上品で艶のある定番配色です。"},{"q":"服飾用語の「ダーツ（dart）」の役割は？","c":["平面の布をつまんで縫い、体の丸みに沿う立体感を作る","飾りボタンを付ける","生地を染める","裾をほつれさせる"],"a":0,"exp":"胸元やウエストにダーツを入れることで、布が体に美しくフィットします。"},{"q":"「マチ（gusset）」をバッグや服に入れる目的は？","c":["完全に平らにする","厚みや奥行き・可動域を広げる","重くする","色を濃くする"],"a":1,"exp":"バッグなら収納量が増え、服の脇下や股下なら動きやすさが向上します。"},{"q":"「シームレス」加工のダウンやインナーの利点は？","c":["洗濯機で洗えない","金属糸を多く使う","縫い目がないため風が入りにくく、肌当たりも滑らか","必ず厚手になる"],"a":2,"exp":"圧着や立体編みで縫い目を減らすことで、ダウンの羽根抜け防止や快適な着心地を実現します。"},{"q":"「マーセライズ加工（シルケット加工）」を綿生地に施すとどうなる？","c":["透けなくなる","防水ゴムになる","毛玉だらけになる","シルクのような光沢・発色・強度が増す"],"a":3,"exp":"苛性ソーダ処理により綿繊維の断面が丸くなり、上品なツヤと滑らかさが生まれます。"},{"q":"「ガンクラブチェック」の特徴は？","c":["2色以上の色を使った小柄な格子模様","迷彩柄","幅広の縦縞","白と黒の大きな市松模様"],"a":0,"exp":"アメリカの狩猟クラブがユニフォームに採用したことが由来で、秋冬コートに人気の英国調チェックです。"},{"q":"「コードバン」とはどの動物の革から採れる希少素材？","c":["羊の腹","馬のお尻の内部にある緻密な繊維層","牛の背中","豚の肩"],"a":1,"exp":"「革のダイヤモンド」とも呼ばれ、独特の深い光沢と耐久性を誇ります。"},{"q":"「アルスターカラー」コートの特徴的な襟の形は？","c":["フードが一体型","襟がまったくない","上襟が大きく下襟とほぼ同じ幅で、重厚感がある","スタンドカラーのみ"],"a":2,"exp":"北アイルランドのアルスター地方由来で、チェスターコートよりクラシックで力強い印象になります。"},{"q":"「トワル（toile）」とはファッション制作のどの工程で使われる？","c":["洗濯表示タグの印刷","最終の販売ディスプレイ","靴底の接着","本生地で裁断する前にシーチング等で試作しシルエットを確認する工程"],"a":3,"exp":"立体裁断や仮縫いでシルエットを検証するための試作服をトワルと呼びます。"}]},"life":{"easy":[{"q":"洗濯物を部屋干しするとき、最も乾きやすい干し方は？","c":["外側に長い物、内側に短い物を並べるアーチ干し","内側に長い物、外側に短い物を並べる","すべて同じ長さでぎっしり並べる","2枚重ねて干す"],"a":0,"exp":"アーチ干しは内側に空気の通り道ができ、上昇気流で乾きやすくなります。"},{"q":"キッチンの油汚れ（酸性）を落とすのに向いているナチュラル洗剤は？","c":["レモン汁","重曹（弱アルカリ性）","お酢","クエン酸"],"a":1,"exp":"酸性の油汚れには、中和作用のある弱アルカリ性の重曹やセスキ炭酸ソーダが効果的です。"},{"q":"電気ポットや蛇口周りの白い水垢（アルカリ性）を落とすのに向いているのは？","c":["塩","重曹","クエン酸（酸性）","小麦粉"],"a":2,"exp":"水垢や石けんカスなどのアルカリ性汚れには、酸性のクエン酸がよく効きます。"},{"q":"「混ぜるな危険」と表示された塩素系漂白剤と絶対に混ぜてはいけないものは？","c":["ぬるま湯","洗濯用ネット","水","酸性タイプの洗剤（クエン酸・お酢など）"],"a":3,"exp":"塩素系と酸性タイプが混ざると有毒な塩素ガスが発生し大変危険です。"},{"q":"冷蔵庫で最も冷えやすく、肉や魚の保存に適している場所は？","c":["チルド室（約0℃）","一番上の段の手前","野菜室","ドアポケット"],"a":0,"exp":"チルド室は凍る直前の約0℃に保たれ、生鮮食品の鮮度維持に最適です。"},{"q":"冷蔵庫に食品を詰め込みすぎると電気代はどうなりやすい？","c":["安くなる","冷気の循環が悪くなり高くなる","変わらない","冷凍庫だけ安くなる"],"a":1,"exp":"冷蔵室は7割程度の収納に留めると冷気が巡り節電になります（逆に冷凍室は隙間なく詰める方が効率的です）。"},{"q":"トマトやナスなどの夏野菜は、冷蔵庫のどこで保存するのが基本？","c":["チルド室","製氷室","野菜室（または冷やしすぎない冷暗所）","冷凍室"],"a":2,"exp":"夏野菜は冷やしすぎると低温障害で傷みやすいため、少し温度が高めの野菜室が適しています。"},{"q":"じゃがいもを保存するときに避けるべき場所は？","c":["風通しのよい暗所","紙袋の中","涼しい場所","直射日光が当たる場所"],"a":3,"exp":"光が当たると皮が緑色になり、食中毒の原因となるソラニンなどが増えます。"},{"q":"もやしを冷蔵庫で少しでも長持ちさせるコツは？","c":["袋に小さな穴を開けて空気を通すか、水に浸して保存","冷凍庫にそのまま入れる","直射日光に当てる","常温に放置する"],"a":0,"exp":"もやしは呼吸が活発なので、袋に爪楊枝で数か所穴を開けてチルド室に入れると日持ちしやすくなります。"},{"q":"ご飯を冷凍保存するとき、おいしさを保つベストなタイミングは？","c":["翌日に冷蔵庫から出して","炊きたてを熱いうちにラップで平らに包んで粗熱を取ってから","おにぎりにして硬く握ってから","半日置いて完全に冷めてから"],"a":1,"exp":"湯気（水分）ごとラップで平らに包むことで、解凍してもふっくら戻ります。"},{"q":"食パンをおいしく冷凍保存するコツは？","c":["冷蔵庫の野菜室に置く","焼いてから常温放置","1枚ずつラップで密着させ保存袋に入れて冷凍","袋の口を開けたまま冷凍"],"a":2,"exp":"パンは冷蔵するとでんぷんが劣化しパサつきやすいため、すぐ食べない分は冷凍がベストです。"},{"q":"エアコンの冷房運転時、風向き（ルーバー）の基本は？","c":["完全に閉じる","真下向き","左右のみ","水平（上向き）"],"a":3,"exp":"冷たい空気は下にたまる性質があるため、水平に吹き出すと部屋全体が効率よく冷えます。"},{"q":"エアコンの暖房運転時、風向きの基本は？","c":["下向き","天井向き","弱風で上向き","水平のみ"],"a":0,"exp":"暖かい空気は上にたまるため、下向きに送風すると足元から暖まり節電になります。"},{"q":"お米を研ぐとき、一番最初の水（1回目）はどうするのがよい？","c":["洗剤を入れる","手早く軽く混ぜてすぐ捨てる","お湯を使う","30分浸してから捨てる"],"a":1,"exp":"乾燥したお米は最初の水を一番多く吸うため、ぬか臭さを吸わないよう手早く捨てます。"},{"q":"ゆで卵の殻をきれいにむきやすくするコツとして有効なのは？","c":["弱火で1時間ゆでる","冷蔵庫から出した直後に割る","ゆで上がったらすぐ氷水でしっかり冷やす","ゆで上がったら熱いまま放置する"],"a":2,"exp":"急冷すると白身がわずかに収縮し、薄皮と殻の間に隙間ができてむきやすくなります。"},{"q":"衣類に醤油やコーヒーをこぼしたときの応急処置として正しいのは？","c":["ティッシュで強くこする","熱いドライヤーで乾かす","そのまま1週間置く","濡らした布などでトントン叩いて移し取る"],"a":3,"exp":"こすると繊維の奥に入り込み生地も傷むため、当て布をして叩き出すのが基本です。"},{"q":"血液のシミを落とすときに使う水の温度は？","c":["水またはぬるま湯（30℃以下）","スチームアイロン","熱湯","60℃のお湯"],"a":0,"exp":"血液のタンパク質はお湯で固まって落ちなくなるため、必ず水で洗います。"},{"q":"入浴後のお風呂場でカビを防ぐために最も効果的な習慣は？","c":["温かいお湯を壁にかける","冷水シャワーで壁の温度を下げ、水滴を拭き換気する","石けん泡を残す","ドアを閉め切って換気扇を止める"],"a":1,"exp":"カビは高温・多湿・皮脂汚れを好むため、洗い流して温度と水分を落とすのが効果的です。"},{"q":"歯ブラシの交換時期の目安は一般にどれくらい？","c":["約半年","約1年","約1か月（毛先が開いたら）","壊れるまで"],"a":2,"exp":"毛先が広がると歯垢除去率が大きく落ち、衛生面からも1か月目安の交換が推奨されます。"},{"q":"乾電池を長期間使わないリモコンなどから抜いておく理由は？","c":["重くなるから","電池が増えるから","電波が出るから","液漏れによる機器の故障を防ぐため"],"a":3,"exp":"入れたまま放置すると過放電などで液漏れを起こし、接点が腐食することがあります。"},{"q":"防災用の飲料水の備蓄目安は、1人1日あたり約何リットル？","c":["3リットル","1リットル","0.5リットル","10リットル"],"a":0,"exp":"飲料水と調理用を合わせて1人1日3リットル×最低3日分（推奨1週間分）が目安です。"},{"q":"食材を普段から少し多めに買い、食べた分だけ買い足す防災備蓄法を何という？","c":["パッキング","ローリングストック","ミニマリズム","フリーズドライ"],"a":1,"exp":"日常消費しながら備えるローリングストックなら、賞味期限切れを防ぎつつ備蓄できます。"},{"q":"電子レンジで温めると破裂する危険があるため、そのまま加熱してはいけないものは？","c":["味噌汁","ラップをしたご飯","殻付きや黄身に穴を開けていない生卵","カットした大根"],"a":2,"exp":"卵は膜や殻の中で水蒸気が膨張し、取り出した瞬間に破裂してやけどの危険があります。"},{"q":"アルミホイルを電子レンジに入れてはいけない理由は？","c":["音がうるさいから","溶けてなくなるから","食品が冷たくなるから","マイクロ波を反射して火花（スパーク）が発生するから"],"a":3,"exp":"金属類は電子レンジ内で放電し、発火や故障の原因になります。"},{"q":"フライパン（フッ素樹脂加工）を長持ちさせるために避けるべきことは？","c":["強火での空焚きや、熱いまま急に水をかけて冷やすこと","弱火〜中火で調理する","柔らかいスポンジで洗う","シリコンヘラを使う"],"a":0,"exp":"急激な温度変化や高温の空焚きはコーティング剥がれの最大の原因です。"},{"q":"包丁の切れ味を保つために、洗い終わったあとにするとよいことは？","c":["濡れたまま放置する","水気をしっかり拭き取って乾かす","金属たわしで刃先をこする","漂白剤に一晩漬ける"],"a":1,"exp":"水分が残ると刃先の微細なサビの原因になり、切れ味が落ちやすくなります。"},{"q":"観葉植物の水やりの基本タイミングは？","c":["1か月に1回だけ霧吹き","受け皿に常に水をためる","土の表面が乾いてから、鉢底から流れ出るまでたっぷり","毎日決まった時間にたっぷり"],"a":2,"exp":"常に湿った状態は根腐れの原因になるため、乾湿のメリハリをつけるのが基本です。"},{"q":"タオルの生乾き臭の主な原因は？","c":["水道水のカルキ","太陽の紫外線","柔軟剤の香り","濡れた状態で繁殖する雑菌（モラクセラ菌など）"],"a":3,"exp":"水分と皮脂汚れをエサに雑菌が増えるため、洗濯後すぐ干して5時間以内に乾かすのが理想です。"},{"q":"靴の湿気やニオイ対策として、帰宅後すぐ靴箱にしまわない方がよい理由は？","c":["1日履いた靴の内部の湿気を逃がして乾燥させるため","靴が縮むから","靴底が固くなるから","色あせるから"],"a":0,"exp":"一晩玄関などで乾燥させ、同じ靴を毎日連続で履かないと長持ちしニオイも防げます。"},{"q":"鍋の吹きこぼれを防ぐため、お湯を沸かすときの基本は？","c":["塩を大量に入れる","沸騰したら火力を弱めるかフタを少しずらす","フタを完全に閉めて強火のままにする","水を鍋のふちまで満タンにする"],"a":1,"exp":"特に麺類やスープはでんぷんで泡が割れにくくなるため、沸騰後の火力調整が大切です。"},{"q":"コンセントとプラグの隙間にほこりがたまり、湿気で発火する危険な現象を何という？","c":["オーバーヒート","静電気放電","トラッキング現象","ショートサーキット"],"a":2,"exp":"冷蔵庫やテレビの裏など差しっぱなしのコンセントは定期的なほこり掃除が大切です。"},{"q":"ゴミ出しやリサイクルで、ペットボトルのキャップとラベルはどうするのが基本？","c":["キャップだけ燃えないゴミ","洗わずそのまま潰す","付けたまま捨てる","外して中を軽くすすぎ、自治体ルールに従って分別する"],"a":3,"exp":"ボトル・キャップ・ラベルは素材が異なるため、分けて軽くすすぐのがリサイクルの基本です。"},{"q":"洗濯ネットを使う主な目的として正しいものは？","c":["型崩れ・絡まり・毛玉・ボタンの引っかかりを防ぐ","洗剤を節約する","色移りを100%防ぐ","乾燥時間を半分にする"],"a":0,"exp":"ニットやデリケート衣類は畳んでネットに入れると摩擦が減り長持ちします。"},{"q":"料理の「さしすせそ」の正しい順番は？","c":["酢・砂糖・塩・味噌・しょうゆ","砂糖・塩・酢・しょうゆ・味噌","塩・砂糖・酢・しょうゆ・味噌","しょうゆ・砂糖・塩・酢・味噌"],"a":1,"exp":"分子が大きく染み込みにくい砂糖を先に入れ、香りを楽しむしょうゆ・味噌は後に入れます。"}],"medium":[{"q":"洗濯表示で「桶に数字40」と「下に横線1本」があるマークの意味は？","c":["水洗い不可","手洗いのみ","40℃限度で弱い洗濯処理ができる","40℃限度で通常の洗濯機洗い"],"a":2,"exp":"桶の下の横線は1本が「弱い処理」、2本が「非常に弱い処理」を意味します。"},{"q":"洗濯表示の「三角マークに×」は何を意味する？","c":["アイロン不可","タンブル乾燥不可","ドライクリーニング不可","漂白処理はできない"],"a":3,"exp":"三角マークは漂白記号で、×付きは塩素系・酸素系ともに漂白不可を意味します。"},{"q":"洗濯表示の「四角の中に丸、その中に×」は何を意味する？","c":["タンブル乾燥（回転式乾燥機）不可","日陰干し必須","自然乾燥不可","ウェットクリーニング不可"],"a":0,"exp":"四角に丸はタンブル乾燥（乾燥機）の記号です。縮みやすい衣類に多く付いています。"},{"q":"洗濯物の「色落ち」を事前に確認する簡単な方法は？","c":["アイロンをかける","目立たない裾などに洗剤原液を付け、白い布で押さえて色移りを見る","いきなり白いシャツと一緒に洗う","太陽に1時間当てる"],"a":1,"exp":"濃い色の新品衣類は事前に白い布や綿棒で確認すると色移り事故を防げます。"},{"q":"煮物を作るとき、味が食材の中までしっかり染み込むのはどのタイミング？","c":["強火でぐらぐら沸騰しているとき","冷蔵庫で凍らせたとき","火を止めて温度が下がっていくとき","水から温め始めた直後"],"a":2,"exp":"温度が下がる過程で食材内部の膨張が収まり、煮汁が中へ引き込まれます。"},{"q":"お肉を柔らかくジューシーに焼くため、焼く前にしておくとよい下準備は？","c":["水に1時間漬ける","凍ったまま強火で焼く","焼く直前に氷を乗せる","冷蔵庫から出して15〜30分ほど常温に戻しておく"],"a":3,"exp":"中心まで均一に火が通りやすくなり、表面だけ焦げて中が生になるのを防げます。"},{"q":"葉物野菜（ほうれん草・小松菜など）を冷蔵庫で鮮度よく保存する向きは？","c":["育っていたときと同じように立てて保存する","横向きに寝かせる","逆さまにする","丸めて輪ゴムで縛る"],"a":0,"exp":"寝かせると起き上がろうとしてエネルギーを消費するため、立てて保存すると鮮度が保てます。"},{"q":"りんごと一緒に袋に入れておくと、追熟が早まりやすい果物は？","c":["干し柿","キウイやバナナ","冷凍ベリー","乾燥プルーン"],"a":1,"exp":"りんごが発生させるエチレンガスが、キウイやアボカド・バナナの追熟を促します。"},{"q":"切干大根や干し椎茸を戻すとき、旨味（グアニル酸など）を最も引き出しやすいのは？","c":["油で揚げる","熱湯で1分","冷水で冷蔵庫に入れてじっくり戻す","電子レンジで強加熱"],"a":2,"exp":"干し椎茸は冷水（約5℃）でじっくり戻すことで酵素が働き、旨味成分グアニル酸が最大になります。"},{"q":"タオルの頑固な生乾き臭をリセットするのに効果的な「煮洗い」や「漬け置き」の定番は？","c":["柔軟剤を通常の3倍入れる","冷水に10分","塩水で洗う","40〜50℃のお湯に酸素系漂白剤を溶かして漬け置き"],"a":3,"exp":"酸素系漂白剤（過炭酸ナトリウム）は40〜50℃で最も活性化し、菌とニオイを分解します。"},{"q":"柔軟剤を入れすぎると起きやすい逆効果は？","c":["タオルの吸水性が落ちる・黒ずみの原因になる","服が真っ白になる","アイロン不要になる","洗濯時間が短くなる"],"a":0,"exp":"繊維が過剰にコーティングされ、水を吸いにくくなったり汚れが付着しやすくなります。"},{"q":"サーキュレーターと扇風機の主な役割の違いは？","c":["どちらも全く同じ設計","サーキュレーターは直線的な強い風で部屋の空気を循環させる","サーキュレーターは冷風機と同じ","扇風機の方が風が遠くまで一直線に届く"],"a":1,"exp":"エアコンと併用して部屋の温度ムラをなくしたり、部屋干しに風を当てたりするのに最適です。"},{"q":"部屋の効率的な換気をするための窓の開け方は？","c":["1か所だけ大きく開ける","ドアだけ開ける","対角線上にある2か所の窓を開けて風の通り道を作る","換気扇を消して窓を細く開ける"],"a":2,"exp":"空気の入口と出口を対角線上に作ると短時間で空気が入れ替わります。"},{"q":"冬の結露対策として効果的な室内湿度の目安は？","c":["90%以上","75〜85%","10〜20%","40〜60%"],"a":3,"exp":"湿度40〜60％はウイルス対策・肌の乾燥防止・結露やカビ抑制のバランスが良い範囲です。"},{"q":"ステンレスボトル（水筒）にスポーツドリンクを入れるとき、注意すべきことは？","c":["塩分や酸でサビ・金属溶出が起きるため、対応製品を使い早めに洗う","何日入れても問題ない","凍らせてから入れる","熱湯で煮沸する"],"a":0,"exp":"内側に傷がある非対応ボトルに酸性飲料を長時間入れると腐食の原因になります。"},{"q":"食中毒予防の3原則は「つけない」「増やさない」と、あと1つは？","c":["隠す","やっつける（加熱・殺菌）","塩漬けにする","冷やす"],"a":1,"exp":"清潔（つけない）・迅速冷却（増やさない）・十分加熱（やっつける）が基本3原則です。"},{"q":"「消費期限」と「賞味期限」の違いとして正しいものは？","c":["どちらも過ぎたら1秒でも食べてはいけない","賞味期限の方が短い食品に付く","消費期限は安全に食べられる期限、賞味期限はおいしく食べられる目安","海外製品だけ賞味期限を使う"],"a":2,"exp":"傷みやすい弁当や生菓子は消費期限、缶詰やスナック菓子などは賞味期限が表示されます。"},{"q":"地震が起きたとき、調理中でコンロに火がついていた場合の最優先行動は？","c":["揺れている最中に火を消しに走る","窓をすべて閉める","鍋に水をかける","まず身の安全を確保し、揺れが収まってから火の始末をする"],"a":3,"exp":"揺れの中での移動はやけどや転倒の危険が大きく、現在のコンロ多くは感震消火装置も備えています。"},{"q":"天ぷら油が発火したとき、絶対にしてはいけない消火行動は？","c":["水をかける","濡らして絞った大きめのタオルや毛布で手前から覆う","消火器を使う","コンロの火を止める"],"a":0,"exp":"燃える油に水をかけると急激な水蒸気爆発で火柱が上がり、大やけどや延焼を招きます。"},{"q":"やけどをしたときの応急処置の基本は？","c":["アロエや味噌を塗る","流水で15〜30分ほど冷やす（衣服の上からでも可）","水ぶくれをすぐ潰す","氷を直接押し当て続ける"],"a":1,"exp":"冷たい水道水で十分に冷やすのが基本で、無理に服を脱がすと皮膚が剥がれる恐れがあります。"},{"q":"観葉植物の葉にたまったほこりを拭くことが大切な理由は？","c":["虫を呼び寄せるため","葉を硬くするため","見た目だけでなく光合成と呼吸を助けるため","水やりを減らすため"],"a":2,"exp":"濡らして絞った布で優しく拭くと光合成効率が上がり元気に育ちます。"},{"q":"羽毛布団をオフシーズンに収納するとき、避けるべき方法は？","c":["通気性のよい不織布ケースに入れる","干して湿気を飛ばしてからしまう","防虫剤を適切に使う","圧縮袋でペタンコに強く圧縮する"],"a":3,"exp":"羽毛の羽軸が折れて保温性やふっくら感が損なわれるため、過度な圧縮は避けます。"},{"q":"枕や布団を天日干しする際、ダニ対策でやってしまいがちなNG行動は？","c":["布団たたきで強くパンパン叩く","両面を干す","カバーを外して洗う","取り込んだあと表面に掃除機をかける"],"a":0,"exp":"強く叩くと綿や側生地が傷み、ダニの死骸やフンが細かく砕けて表面に舞い上がります。"},{"q":"家電の「待機電力」が特に大きくなりやすい機器の代表は？","c":["ドライヤー","ガス給湯器・温水洗浄便座・古いレコーダー類","ハンドミキサー","トースター"],"a":1,"exp":"常時通電・保温やタイマー待機を行う機器は、節電モード活用で年間電気代を抑えられます。"},{"q":"冷蔵庫のドアを開けている時間と温度変化について、節電に効果的な工夫は？","c":["1回で10分開けっ放しにする","熱い鍋をそのまま入れる","中を整理して取り出す物をすぐ見つけられるようにする","設定を常に最強にする"],"a":2,"exp":"開閉時間と回数を減らし、熱い料理は粗熱を取ってから入れるのが節電の基本です。"},{"q":"LED電球を選ぶとき、明るさの目安として確認すべき単位は？","c":["Hz（ヘルツ）","V（ボルト）","W（ワット）","lm（ルーメン）"],"a":3,"exp":"Wは消費電力であり、LEDの明るさは全光束を表すlm（ルーメン）で比較します。"},{"q":"郵便物の「定形郵便」として送れる最大の重さは？","c":["50gまで","25gまで","100gまで","250gまで"],"a":0,"exp":"定形郵便は長辺14〜23.5cm・短辺9〜12cm・厚さ1cm以内・重さ50g以内です。"},{"q":"ご祝儀袋の水引で、結婚祝いに使うべき結び方は？","c":["片わな結び","結び切り（またはあわじ結び）","蝶結び（花結び）","どれでも同じ"],"a":1,"exp":"一度きりが望ましい結婚祝いにはほどけにくい「結び切り・あわじ結び」を使います。"},{"q":"出産祝いや入学祝いなど、何度あっても嬉しいお祝いに使う水引は？","c":["結び切り","黄白の水引","蝶結び（花結び）","黒白の結び切り"],"a":2,"exp":"何度でも結び直せる蝶結びは、出産・入学・長寿などの慶事に使います。"},{"q":"お中元やお歳暮で贈る時期を少し過ぎてしまった場合、表書きはどう変える？","c":["無記名にする","そのまま「お中元」と書く","「御礼」だけにする","「暑中御見舞（残暑御見舞）」や「寒中御見舞」にする"],"a":3,"exp":"時期を過ぎたら季節の挨拶（暑中・残暑・寒中御見舞など）に切り替えるのがマナーです。"},{"q":"日本の救急安心センター事業で、病院に行くか救急車を呼ぶか迷ったときの短縮相談ダイヤルは？","c":["#7119","#110","#9110","#188"],"a":0,"exp":"#7119（実施地域）では医師や看護師らに受診の緊急性を相談できます（子どもは#8000）。"},{"q":"プラスチック製食品保存容器の油汚れやぬめりをすっきり落とす手軽なコツは？","c":["冷水だけで振る","少量の水・洗剤・ちぎったキッチンペーパーを入れてフタをして振る","酢だけ入れる","冷蔵庫で凍らせる"],"a":1,"exp":"キッチンペーパーが油を吸着しながら四隅をこするため、驚くほどすっきり落ちます。"},{"q":"ニット（セーター）をハンガーに掛けて干すと型崩れしやすい理由は？","c":["虫が寄るため","静電気が起きるため","水の重みで肩や裾が伸びてしまうため","色が一瞬で抜けるため"],"a":2,"exp":"濡れたニットは重いため、平干しネットや2本のハンガーに分散して干すのが基本です。"}],"hard":[{"q":"家庭の掃除で使われる「重曹」「セスキ炭酸ソーダ」「過炭酸ナトリウム」のうち、最もアルカリ度が強いのは？","c":["セスキ炭酸ソーダ（pH約9.8）","重曹（pH約8.2）","すべて同じ","過炭酸ナトリウム（pH約10.5〜11）"],"a":3,"exp":"アルカリ度が強いほど油・タンパク質汚れの分解力が高く、過炭酸ナトリウムは漂白力も持ちます。"},{"q":"「セスキ炭酸ソーダ」が重曹よりキッチン掃除で使いやすいとされる理由は？","c":["水に溶けやすく、重曹よりアルカリ度が高く油汚れに強い","研磨力が非常に強い","アルミ鍋に最適だから","酸性だから水垢が落ちる"],"a":0,"exp":"水に溶けやすいためスプレーボトルで常備でき、皮脂や手垢・軽い油汚れに重宝します。"},{"q":"アルミ製の鍋や調理器具に「重曹」や「セスキ炭酸ソーダ」を使ってはいけない理由は？","c":["熱伝導が止まるから","アルカリと反応して黒ずみ・変色（腐食）を起こすため","油が固まるから","溶けて消えるから"],"a":1,"exp":"アルミは酸にもアルカリにも弱いため、中性洗剤で洗うのが基本です。"},{"q":"医療費控除の対象となる年間自己負担額の一般的な基準（総所得200万円以上の場合）は？","c":["30万円超","5万円超","10万円超","1万円超"],"a":2,"exp":"1月1日〜12月31日に支払った医療費が10万円（または総所得の5％）を超えた部分が控除対象です。"},{"q":"日本の公的医療保険で、1か月の医療費自己負担が上限を超えた分が戻る制度は？","c":["雇用保険制度","特定健診制度","傷病手当金","高額療養費制度"],"a":3,"exp":"事前に「限度額適用認定証」（またはマイナ保険証）を提示すると窓口負担自体を上限までに抑えられます。"},{"q":"クーリング・オフ制度で、一般的な「訪問販売」の無条件解約期間は書面受領日から何日間？","c":["8日間","3日間","30日間","14日間"],"a":0,"exp":"訪問販売・電話勧誘販売は8日間、マルチ商法や内職商法などは20日間です（通信販売は原則対象外）。"},{"q":"消費者トラブルの相談窓口「消費者ホットライン」の全国共通3桁番号は？","c":["117","188（いやや）","118","171"],"a":1,"exp":"「いやや！」と覚える188番で、最寄りの消費生活センター等につながります。"},{"q":"災害時に家族の安否を録音・確認できる「災害用伝言ダイヤル」の番号は？","c":["104","119","171","188"],"a":2,"exp":"毎月1日・15日などの体験利用日に家族で使い方を試しておくと安心です。"},{"q":"賃貸物件の退去時、通常の生活で生じた日焼けや家具の設置跡の修繕費は原則どちらの負担？","c":["借主（入居者）","不動産仲介会社","自治体","貸主（大家）"],"a":3,"exp":"国交省の原状回復ガイドラインでは、経年劣化や通常損耗は貸主負担とされています。"},{"q":"洗濯洗剤の「弱アルカリ性」と「中性（おしゃれ着用）」の使い分けとして正しいものは？","c":["普段の皮脂・泥汚れは洗浄力の高い弱アルカリ性、ウールやシルク等は優しい中性","白いTシャツは中性でないと落ちない","ウールは弱アルカリ性で洗う","どちらも洗浄力は全く同じ"],"a":0,"exp":"ウールやシルクなどの動物性繊維はアルカリに弱いため、中性洗剤で洗います。"},{"q":"エアコンの「除湿」のうち、室温を下げにくく快適だが電気代がやや高めになりやすい方式は？","c":["送風モード","再熱除湿","エコ運転","弱冷房除湿"],"a":1,"exp":"再熱除湿は冷やして除湿した空気を再び適温に暖めて戻すため、肌寒くなりにくい代わりに消費電力が増えます。"},{"q":"冷凍庫の霜（しも）や食材の冷凍焼けを防ぐために最も重要なことは？","c":["冷凍庫をスカスカにする","ラップをせずそのまま入れる","食材を空気に触れさせず密閉し、温度変化（開閉）を少なくする","毎日解凍して再冷凍する"],"a":2,"exp":"冷凍焼けは水分が昇華（乾燥）し油が酸化する現象なので、アルミトレー急冷＋密閉が効果的です。"},{"q":"低温調理や食中毒対策で、鶏肉の中心温度の安全な加熱目安（厚生労働省）は？","c":["50℃で1分","100℃で30分必須","60℃で1分","75℃で1分間以上"],"a":3,"exp":"カンピロバクターやサルモネラ対策として、中心部75℃で1分間以上（または同等条件）の加熱が基準です。"},{"q":"じゃがいもの芽や緑色部分に含まれる天然毒素「ソラニン・チャコニン」は加熱調理でどうなる？","c":["熱に強く通常の加熱では分解されないため、厚めに皮をむき芽を深く取り除く","電子レンジなら消える","100℃でゆでると完全に消える","水に1分さらせば消える"],"a":0,"exp":"ソラニン類は200℃近くまで分解されないため、物理的にしっかり取り除くことが不可欠です。"},{"q":"家庭の分電盤にある「漏電ブレーカー」が落ちたときに考えられる主な原因は？","c":["リモコンの電池切れ","配線や家電の絶縁不良などで電気が外へ漏れている","Wi-Fiの混線","家電を使いすぎて契約アンペアを超えた"],"a":1,"exp":"契約容量オーバーはアンペアブレーカー、漏電は漏電ブレーカーが感知して感電や火災を防ぎます。"},{"q":"衣類の虫食い（ヒメマルカツオブシムシ等）が特に好む繊維の組み合わせは？","c":["ポリエステルとナイロン","レーヨンとキュプラのみ","ウール・カシミヤ・シルクなどの動物性天然繊維","アクリルとポリウレタン"],"a":2,"exp":"タンパク質を含む動物性繊維と食べこぼし・皮脂が大好物なので、収納前の洗濯が最大の防虫対策です。"},{"q":"防虫剤（ピレスロイド系など）をクローゼットに置くときの正しい位置は？","c":["床に直置き","衣類の一番下","ドアの外側","衣類の一番上（ガスは空気より重く下に広がるため）"],"a":3,"exp":"防虫成分のガスは空気より重く上から下へ降りていくため、上部に置くのが正解です。"},{"q":"種類が異なる防虫剤（例：パラジクロルベンゼンとナフタリン）を混ぜてはいけない理由は？","c":["化学反応で溶け出し、衣類に落ちないシミや変色を作るため","香りが弱くなるから","爆発するから","虫が増えるから"],"a":0,"exp":"異なる成分が接触すると融点降下で液化し、服にベタつきやシミを付けてしまいます。"},{"q":"ふるさと納税の「ワンストップ特例制度」が利用できる寄付先の上限自治体数は（年間）？","c":["3自治体まで","5自治体まで","10自治体まで","無制限"],"a":1,"exp":"確定申告不要の会社員等で年間5自治体以内なら、申請書提出だけで控除を受けられます。"},{"q":"洗濯機の洗濯槽クリーナーで、汚れ（ワカメ状の黒カビ）がごっそり浮き出て見えやすいタイプは？","c":["クエン酸","塩素系（カビを溶かして殺菌）","酸素系（発泡力で汚れを剥がして浮かせる）","柔軟剤"],"a":2,"exp":"酸素系は発泡で剥がすため定期メンテ向き、塩素系は溶かして除菌するためドラム式にも対応しやすいです。"},{"q":"ドラム式洗濯機で「酸素系クリーナー」の使用が推奨されない機種が多い理由は？","c":["ドラムがサビるから","汚れが落ちすぎるから","電気代が10倍になるから","泡立ちや剥がれたゴミが排水経路に詰まりやすく、扉を開けてゴミをすくえないため"],"a":3,"exp":"ドラム式はメーカー指定の塩素系洗濯槽クリーナーを使うのが基本です。"},{"q":"木製のまな板を使う前に水でサッと濡らしてから切る理由は？","c":["表面に水の膜を作り、食材のニオイや色素・汚れが染み込むのを防ぐため","滑りやすくするため","包丁を重くするため","殺菌するため"],"a":0,"exp":"使用後に熱いお湯をかけるとタンパク質汚れが固まるため、まず水洗いしてから熱湯消毒します。"},{"q":"鉄フライパンの「油ならし」の主な目的は？","c":["フライパンを軽くする","高温で油の薄い皮膜を作り、焦げ付きとサビを防ぐ","洗剤を使えるようにする","表面を冷やす"],"a":1,"exp":"使い込むほど油の皮膜が育ち、食材がくっつきにくい一生ものの道具になります。"},{"q":"電気ケトルと電気ポット、お湯を使うたびに少量ずつ沸かす生活で一般に電気代が安いのは？","c":["電気ポット（24時間保温）","電気ポットの方が半額","電気ケトル（保温電力がかからない）","どちらも同じ"],"a":2,"exp":"必要な分だけ都度沸かす電気ケトルは保温電力がゼロのため、頻繁に使わない家庭ほど節電になります。"},{"q":"夏に窓からの熱の侵入を最も効率よく抑えられる対策は？","c":["部屋の内側に薄いレースカーテンだけ","窓ガラスに水をかける","床にカーペットを敷く","窓の外側にすだれ・グリーンカーテン・サンシェードを設置する"],"a":3,"exp":"窓ガラスを通過する前の「外側」で日射を遮る方が、室内側カーテンより高い遮熱効果があります。"},{"q":"食品表示の「原材料名」に記載される順番のルールは？","c":["使用した重量の割合が多い順","価格が高い順","栄養価が高い順","五十音順"],"a":0,"exp":"重量の多い順に記載され、「／（スラッシュ）」以降は食品添加物が重量順に記載されます。"},{"q":"「特定保健用食品（トクホ）」と「機能性表示食品」の大きな違いは？","c":["どちらも国が完全審査している","トクホは国（消費者庁）が個別に審査・許可、機能性表示食品は事業者の責任で届出","機能性表示食品は医薬品である","違いはない"],"a":1,"exp":"トクホは製品ごとに有効性・安全性を国が審査し、機能性表示食品は科学的根拠を消費者庁へ届け出ます。"},{"q":"印鑑証明が必要な「実印」として登録できる印鑑の一般的な注意点（多くの自治体）は？","c":["フルネーム以外は絶対不可","ゴム印やシャチハタでも登録できる","変形しやすいゴム印・シャチハタは不可で、1人1個・規定サイズ内の印鑑","家族全員で1本を共有できる"],"a":2,"exp":"朱肉を使う欠けにくい印鑑で、1辺8mm超〜25mm以内の正方形に収まるものが一般的です。"},{"q":"銀行のキャッシュカードや通帳をスマホケースの磁石（マグネット）に近づけない方がよい理由は？","c":["ICチップが溶けるから","スマホが重くなるから","残高が減るから","磁気ストライプのデータが破損しATMで使えなくなることがあるため"],"a":3,"exp":"磁気不良を起こすと銀行窓口での再発行や磁気修復が必要になります。"},{"q":"日本の家電製品に付いている「PSEマーク」は何を示す？","c":["電気用品安全法に基づく安全基準を満たしていること","省エネ最高ランク","リサイクル無料対象","防水性能IP68"],"a":0,"exp":"モバイルバッテリーやACアダプターなど、PSEマークのない非正規輸入品は発火リスクがあります。"},{"q":"リチウムイオン電池（モバイルバッテリー等）が膨張したときの正しい対処は？","c":["冷凍庫で冷やして使い続ける","直ちに使用を中止し、燃えるゴミに出さず自治体やメーカーの回収ルールに従う","針で穴を開けてガスを抜く","テープで強く押さえつける"],"a":1,"exp":"膨張は内部ガス発生のサインで、衝撃や圧迫で発火する危険があるため絶対に潰してはいけません。"},{"q":"生ごみを捨てる前に「水切り」をしっかり行うメリットとして当てはまらないものは？","c":["ゴミ袋が軽くなり破れにくい","悪臭やコバエの発生を抑えられる","生ごみの栄養価が上がる","焼却炉の燃焼効率が上がりCO2削減につながる"],"a":2,"exp":"生ごみの約8割は水分といわれ、ひと絞りするだけで衛生面・環境面の両方に大きな効果があります。"},{"q":"「ヒートショック」が冬場の入浴時に起きやすい主なメカニズムは？","c":["換気扇を回しすぎる","水分を摂りすぎる","お湯がぬるすぎる","暖かい居室→寒い脱衣所→熱い湯船の急激な温度差による血圧の乱高下"],"a":3,"exp":"脱衣所や浴室を事前に暖め、お湯の温度を41℃以下・入浴10分以内を目安にすると予防になります。"}]}};
+
+      // セッション内で既出問題を維持（対象プールを一巡したらリセット）
+      const usedQuestions = {};
+
+      function pickQuestion(genre, diff) {
+        const g = QUESTION_BANK[genre] ? genre : 'color';
+        const d = QUESTION_BANK[g][diff] ? diff : 'easy';
+        const pool = QUESTION_BANK[g][d];
+        const key = `${g}_${d}`;
+        if (!usedQuestions[key]) usedQuestions[key] = new Set();
+        let available = [];
+        for (let i = 0; i < pool.length; i++) {
+          if (!usedQuestions[key].has(i)) available.push(i);
+        }
+        if (available.length === 0) {
+          usedQuestions[key].clear();
+          available = pool.map((_, i) => i);
+        }
+        const chosenIdx = available[Math.floor(Math.random() * available.length)];
+        usedQuestions[key].add(chosenIdx);
+        return pool[chosenIdx];
+      }
+
+      // ============================================================
+      // 2. Web Audio API 合成効果音
+      // ============================================================
+      let soundEnabled = true;
+      let audioCtx = null;
+
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration = 0.08, type = 'sine', gainVal = 0.09, delay = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.01);
+      }
+
+      const SFX = {
+        move: () => playTone(320, 0.035, 'triangle', 0.05),
+        rotate: () => playTone(520, 0.055, 'sine', 0.06),
+        hold: () => { playTone(440, 0.05, 'triangle', 0.06); playTone(660, 0.06, 'triangle', 0.06, 0.04); },
+        drop: () => playTone(165, 0.08, 'square', 0.07),
+        clear: (n) => {
+          const notes = [523, 659, 784, 1047];
+          for (let i = 0; i < Math.min(n + 1, 4); i++) playTone(notes[i], 0.11, 'triangle', 0.09, i * 0.055);
+        },
+        correct: () => {
+          playTone(660, 0.09, 'sine', 0.1, 0);
+          playTone(880, 0.14, 'sine', 0.1, 0.08);
+          playTone(1174, 0.18, 'triangle', 0.09, 0.16);
+        },
+        wrong: () => {
+          playTone(240, 0.14, 'sawtooth', 0.08, 0);
+          playTone(180, 0.2, 'sawtooth', 0.08, 0.11);
+        },
+        garbage: () => playTone(115, 0.18, 'sawtooth', 0.1),
+        win: () => {
+          [523, 659, 784, 1047].forEach((f, i) => playTone(f, 0.16, 'triangle', 0.1, i * 0.09));
+        },
+        lose: () => {
+          [392, 349, 311, 261].forEach((f, i) => playTone(f, 0.18, 'sawtooth', 0.08, i * 0.11));
+        }
+      };
+
+      // ============================================================
+      // 3. 7種オリジナルブロック定義 & 盤面エンジン
+      // ============================================================
+      const COLS = 10;
+      const VISIBLE_ROWS = 20;
+      const HIDDEN_ROWS = 2;
+      const TOTAL_ROWS = VISIBLE_ROWS + HIDDEN_ROWS;
+
+      const PIECE_TYPES = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
+      const PIECE_COLORS = {
+        I: { fill: '#22d3ee', light: '#a5f3fc', dark: '#0891b2' },
+        O: { fill: '#facc15', light: '#fef08a', dark: '#ca8a04' },
+        T: { fill: '#c084fc', light: '#e9d5ff', dark: '#7e22ce' },
+        S: { fill: '#34d399', light: '#a7f3d0', dark: '#059669' },
+        Z: { fill: '#fb7185', light: '#fecdd3', dark: '#be123c' },
+        J: { fill: '#60a5fa', light: '#bfdbfe', dark: '#1d4ed8' },
+        L: { fill: '#fb923c', light: '#fed7aa', dark: '#c2410c' },
+        G: { fill: '#64748b', light: '#94a3b8', dark: '#334155' } // おじゃまライン
+      };
+
+      const BASE_SHAPES = {
+        I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+        O: [[1,1],[1,1]],
+        T: [[0,1,0],[1,1,1],[0,0,0]],
+        S: [[0,1,1],[1,1,0],[0,0,0]],
+        Z: [[1,1,0],[0,1,1],[0,0,0]],
+        J: [[1,0,0],[1,1,1],[0,0,0]],
+        L: [[0,0,1],[1,1,1],[0,0,0]]
+      };
+
+      function rotateMatrixCW(mat) {
+        const N = mat.length;
+        const res = Array.from({ length: N }, () => Array(N).fill(0));
+        for (let r = 0; r < N; r++) {
+          for (let c = 0; c < N; c++) {
+            res[c][N - 1 - r] = mat[r][c];
+          }
+        }
+        return res;
+      }
+
+      function rotateMatrixCCW(mat) {
+        const N = mat.length;
+        const res = Array.from({ length: N }, () => Array(N).fill(0));
+        for (let r = 0; r < N; r++) {
+          for (let c = 0; c < N; c++) {
+            res[N - 1 - c][r] = mat[r][c];
+          }
+        }
+        return res;
+      }
+
+      function calcAttackPower(linesCleared, comboCount) {
+        const base = linesCleared === 1 ? 1 : linesCleared === 2 ? 2 : linesCleared === 3 ? 4 : 6;
+        const comboBonus = comboCount > 1 ? Math.min(4, comboCount - 1) : 0;
+        return base + comboBonus;
+      }
+
+      class BlockBoard {
+        constructor(speedMode = 'normal') {
+          this.speedMode = speedMode;
+          this.reset();
+        }
+
+        reset() {
+          this.grid = Array.from({ length: TOTAL_ROWS }, () => Array(COLS).fill(null));
+          this.bag = [];
+          this.queue = [];
+          for (let i = 0; i < 4; i++) this.queue.push(this.drawFromBag());
+          this.holdType = null;
+          this.holdUsed = false;
+          this.active = null;
+          this.score = 0;
+          this.lines = 0;
+          this.combo = 0;
+          this.pendingGarbage = 0;
+          this.sentGarbage = 0;
+          this.quizCorrect = 0;
+          this.quizTotal = 0;
+          this.dropTimer = 0;
+          this.lockTimer = 0;
+          this.lockResets = 0;
+          this.isGameOver = false;
+          this.isQuizzing = false;
+          this.spawnPiece();
+        }
+
+        drawFromBag() {
+          if (this.bag.length === 0) {
+            this.bag = PIECE_TYPES.slice();
+            for (let i = this.bag.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
+            }
+          }
+          return this.bag.pop();
+        }
+
+        getDropIntervalMs() {
+          const base = this.speedMode === 'slow' ? 920 : this.speedMode === 'fast' ? 420 : 650;
+          const level = Math.floor(this.lines / 8);
+          return Math.max(120, Math.round(base * Math.pow(0.9, level)));
+        }
+
+        spawnPiece(forcedType = null) {
+          const type = forcedType || this.queue.shift();
+          if (!forcedType) this.queue.push(this.drawFromBag());
+          const matrix = BASE_SHAPES[type].map(row => row.slice());
+          const x = Math.floor((COLS - matrix[0].length) / 2);
+          const y = type === 'I' ? 0 : 1;
+          this.active = { type, matrix, x, y };
+          this.dropTimer = 0;
+          this.lockTimer = 0;
+          this.lockResets = 0;
+          if (!forcedType) this.holdUsed = false;
+          if (this.collides(matrix, x, y)) {
+            this.isGameOver = true;
+          }
+        }
+
+        collides(matrix, px, py) {
+          for (let r = 0; r < matrix.length; r++) {
+            for (let c = 0; c < matrix[r].length; c++) {
+              if (!matrix[r][c]) continue;
+              const nx = px + c;
+              const ny = py + r;
+              if (nx < 0 || nx >= COLS || ny >= TOTAL_ROWS) return true;
+              if (ny >= 0 && this.grid[ny][nx] !== null) return true;
+            }
+          }
+          return false;
+        }
+
+        getGhostY() {
+          if (!this.active) return 0;
+          let gy = this.active.y;
+          while (!this.collides(this.active.matrix, this.active.x, gy + 1)) {
+            gy++;
+          }
+          return gy;
+        }
+
+        move(dx) {
+          if (!this.active || this.isGameOver || this.isQuizzing) return false;
+          if (!this.collides(this.active.matrix, this.active.x + dx, this.active.y)) {
+            this.active.x += dx;
+            if (this.isOnFloor() && this.lockResets < 8) {
+              this.lockTimer = 0;
+              this.lockResets++;
+            }
+            return true;
+          }
+          return false;
+        }
+
+        softDrop() {
+          if (!this.active || this.isGameOver || this.isQuizzing) return false;
+          if (!this.collides(this.active.matrix, this.active.x, this.active.y + 1)) {
+            this.active.y++;
+            this.score += 1;
+            this.dropTimer = 0;
+            return true;
+          }
+          return false;
+        }
+
+        hardDrop() {
+          if (!this.active || this.isGameOver || this.isQuizzing) return null;
+          const gy = this.getGhostY();
+          const dist = gy - this.active.y;
+          this.active.y = gy;
+          this.score += dist * 2;
+          return this.lockActive();
+        }
+
+        rotate(dir = 1) {
+          if (!this.active || this.isGameOver || this.isQuizzing) return false;
+          if (this.active.type === 'O') return true;
+          const rotated = dir === 1 ? rotateMatrixCW(this.active.matrix) : rotateMatrixCCW(this.active.matrix);
+          const kicks = [
+            [0, 0], [-1, 0], [1, 0], [0, -1], [-2, 0], [2, 0], [-1, -1], [1, -1], [0, -2]
+          ];
+          for (const [kx, ky] of kicks) {
+            if (!this.collides(rotated, this.active.x + kx, this.active.y + ky)) {
+              this.active.matrix = rotated;
+              this.active.x += kx;
+              this.active.y += ky;
+              if (this.isOnFloor() && this.lockResets < 8) {
+                this.lockTimer = 0;
+                this.lockResets++;
+              }
+              return true;
+            }
+          }
+          return false;
+        }
+
+        hold() {
+          if (!this.active || this.holdUsed || this.isGameOver || this.isQuizzing) return false;
+          const curType = this.active.type;
+          this.holdUsed = true;
+          if (this.holdType === null) {
+            this.holdType = curType;
+            this.spawnPiece();
+            this.holdUsed = true;
+          } else {
+            const swap = this.holdType;
+            this.holdType = curType;
+            this.spawnPiece(swap);
+          }
+          return true;
+        }
+
+        isOnFloor() {
+          if (!this.active) return false;
+          return this.collides(this.active.matrix, this.active.x, this.active.y + 1);
+        }
+
+        lockActive() {
+          if (!this.active) return { linesCleared: 0, power: 0 };
+          const { type, matrix, x, y } = this.active;
+          for (let r = 0; r < matrix.length; r++) {
+            for (let c = 0; c < matrix[r].length; c++) {
+              if (!matrix[r][c]) continue;
+              const ny = y + r;
+              const nx = x + c;
+              if (ny >= 0 && ny < TOTAL_ROWS && nx >= 0 && nx < COLS) {
+                this.grid[ny][nx] = type;
+              }
+            }
+          }
+          this.active = null;
+
+          // 揃ったラインを消去
+          let cleared = 0;
+          for (let r = TOTAL_ROWS - 1; r >= 0; r--) {
+            if (this.grid[r].every(cell => cell !== null)) {
+              this.grid.splice(r, 1);
+              this.grid.unshift(Array(COLS).fill(null));
+              cleared++;
+              r++;
+            }
+          }
+
+          if (cleared > 0) {
+            this.lines += cleared;
+            this.combo += 1;
+            const linePts = [0, 100, 300, 500, 800][cleared] || 800;
+            this.score += linePts + (this.combo > 1 ? (this.combo - 1) * 50 : 0);
+            const power = calcAttackPower(cleared, this.combo);
+            this.spawnPiece();
+            return { linesCleared: cleared, power };
+          } else {
+            this.combo = 0;
+            // ライン消去がなかった着地時に予告おじゃまラインをせり上げる
+            if (this.pendingGarbage > 0) {
+              const rise = Math.min(this.pendingGarbage, 8);
+              this.pendingGarbage -= rise;
+              this.applyGarbageLines(rise);
+            }
+            this.spawnPiece();
+            return { linesCleared: 0, power: 0 };
+          }
+        }
+
+        applyGarbageLines(count) {
+          if (count <= 0) return;
+          const hole = Math.floor(Math.random() * COLS);
+          for (let i = 0; i < count; i++) {
+            // 上部にはみ出したらゲームオーバー
+            if (this.grid[0].some(c => c !== null)) {
+              this.isGameOver = true;
+            }
+            this.grid.shift();
+            const row = Array(COLS).fill('G');
+            row[hole] = null;
+            this.grid.push(row);
+          }
+        }
+
+        update(dtMs) {
+          if (this.isGameOver || this.isQuizzing || !this.active) return null;
+          this.dropTimer += dtMs;
+          if (this.isOnFloor()) {
+            this.lockTimer += dtMs;
+            if (this.lockTimer >= 450) {
+              return this.lockActive();
+            }
+          } else {
+            this.lockTimer = 0;
+            const interval = this.getDropIntervalMs();
+            if (this.dropTimer >= interval) {
+              this.dropTimer -= interval;
+              this.active.y++;
+            }
+          }
+          return null;
+        }
+
+        serializeCompact() {
+          // 相手表示用に20行×10列を文字列化
+          const rows = [];
+          const copy = this.grid.map(r => r.slice());
+          if (this.active) {
+            const { type, matrix, x, y } = this.active;
+            for (let r = 0; r < matrix.length; r++) {
+              for (let c = 0; c < matrix[r].length; c++) {
+                if (matrix[r][c] && y + r >= 0 && y + r < TOTAL_ROWS && x + c >= 0 && x + c < COLS) {
+                  copy[y + r][x + c] = type;
+                }
+              }
+            }
+          }
+          for (let r = HIDDEN_ROWS; r < TOTAL_ROWS; r++) {
+            rows.push(copy[r].map(cell => cell || '.').join(''));
+          }
+          return {
+            rows,
+            score: this.score,
+            lines: this.lines,
+            sentGarbage: this.sentGarbage,
+            isQuizzing: this.isQuizzing
+          };
+        }
+      }
+
+      // ============================================================
+      // 4. 描画ユーティリティ
+      // ============================================================
+      function drawCell(ctx, x, y, size, type, alpha = 1) {
+        const col = PIECE_COLORS[type] || PIECE_COLORS.G;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const pad = Math.max(1, Math.floor(size * 0.06));
+        const rx = x + pad;
+        const ry = y + pad;
+        const rw = size - pad * 2;
+        const rh = size - pad * 2;
+        const r = Math.max(2, Math.floor(size * 0.16));
+
+        ctx.fillStyle = col.fill;
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, rw, rh, r);
+        ctx.fill();
+
+        // 上左ハイライト
+        ctx.fillStyle = col.light;
+        ctx.fillRect(rx + 2, ry + 2, rw - 4, Math.max(2, size * 0.14));
+
+        // 下右シャドウ
+        ctx.fillStyle = col.dark;
+        ctx.fillRect(rx + 2, ry + rh - Math.max(2, size * 0.14) - 1, rw - 4, Math.max(2, size * 0.14));
+
+        ctx.restore();
+      }
+
+      function renderMainBoard(canvas, board) {
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        const cell = w / COLS;
+
+        ctx.fillStyle = '#090f1d';
+        ctx.fillRect(0, 0, w, h);
+
+        // グリッド線
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.09)';
+        ctx.lineWidth = 1;
+        for (let c = 1; c < COLS; c++) {
+          ctx.beginPath();
+          ctx.moveTo(c * cell + 0.5, 0);
+          ctx.lineTo(c * cell + 0.5, h);
+          ctx.stroke();
+        }
+        for (let r = 1; r < VISIBLE_ROWS; r++) {
+          ctx.beginPath();
+          ctx.moveTo(0, r * cell + 0.5);
+          ctx.lineTo(w, r * cell + 0.5);
+          ctx.stroke();
+        }
+
+        // 固定ブロック
+        for (let r = HIDDEN_ROWS; r < TOTAL_ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const t = board.grid[r][c];
+            if (t) drawCell(ctx, c * cell, (r - HIDDEN_ROWS) * cell, cell, t, 1);
+          }
+        }
+
+        // ゴースト & アクティブブロック
+        if (board.active) {
+          const { type, matrix, x, y } = board.active;
+          const gy = board.getGhostY();
+          const col = PIECE_COLORS[type];
+
+          // ゴースト枠
+          ctx.save();
+          for (let r = 0; r < matrix.length; r++) {
+            for (let c = 0; c < matrix[r].length; c++) {
+              if (!matrix[r][c]) continue;
+              const vr = gy + r - HIDDEN_ROWS;
+              if (vr < 0) continue;
+              const pad = Math.max(2, Math.floor(cell * 0.1));
+              ctx.fillStyle = col.fill;
+              ctx.globalAlpha = 0.18;
+              ctx.fillRect((x + c) * cell + pad, vr * cell + pad, cell - pad * 2, cell - pad * 2);
+              ctx.globalAlpha = 0.7;
+              ctx.strokeStyle = col.light;
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect((x + c) * cell + pad, vr * cell + pad, cell - pad * 2, cell - pad * 2);
+            }
+          }
+          ctx.restore();
+
+          // 現在操作中のブロック
+          for (let r = 0; r < matrix.length; r++) {
+            for (let c = 0; c < matrix[r].length; c++) {
+              if (!matrix[r][c]) continue;
+              const vr = y + r - HIDDEN_ROWS;
+              if (vr < 0) continue;
+              drawCell(ctx, (x + c) * cell, vr * cell, cell, type, 1);
+            }
+          }
+        }
+
+        // 予告おじゃまゲージ（左端）
+        if (board.pendingGarbage > 0) {
+          const gaugeH = Math.min(VISIBLE_ROWS, board.pendingGarbage) * cell;
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
+          ctx.fillRect(0, h - gaugeH, Math.max(4, cell * 0.18), gaugeH);
+        }
+      }
+
+      function renderMiniPiece(ctx, type, boxX, boxY, boxW, boxH) {
+        if (!type) return;
+        const mat = BASE_SHAPES[type];
+        // 有効範囲のバウンディングボックスを計算して中央揃え
+        let minR = 99, maxR = -1, minC = 99, maxC = -1;
+        for (let r = 0; r < mat.length; r++) {
+          for (let c = 0; c < mat[r].length; c++) {
+            if (mat[r][c]) {
+              minR = Math.min(minR, r); maxR = Math.max(maxR, r);
+              minC = Math.min(minC, c); maxC = Math.max(maxC, c);
+            }
+          }
+        }
+        const pw = maxC - minC + 1;
+        const ph = maxR - minR + 1;
+        const cell = Math.min(Math.floor(boxW / 4.4), Math.floor(boxH / 2.6), 15);
+        const startX = boxX + (boxW - pw * cell) / 2;
+        const startY = boxY + (boxH - ph * cell) / 2;
+        for (let r = minR; r <= maxR; r++) {
+          for (let c = minC; c <= maxC; c++) {
+            if (mat[r][c]) {
+              drawCell(ctx, startX + (c - minC) * cell, startY + (r - minR) * cell, cell, type, 1);
+            }
+          }
+        }
+      }
+
+      function renderHoldAndNext(board) {
+        const hCanvas = document.getElementById('canvasHold');
+        const hCtx = hCanvas.getContext('2d');
+        hCtx.clearRect(0, 0, hCanvas.width, hCanvas.height);
+        if (board.holdType) {
+          hCtx.save();
+          if (board.holdUsed) hCtx.globalAlpha = 0.45;
+          renderMiniPiece(hCtx, board.holdType, 0, 0, hCanvas.width, hCanvas.height);
+          hCtx.restore();
+        }
+
+        const nCanvas = document.getElementById('canvasNext');
+        const nCtx = nCanvas.getContext('2d');
+        nCtx.clearRect(0, 0, nCanvas.width, nCanvas.height);
+        const slotH = nCanvas.height / 3;
+        for (let i = 0; i < 3; i++) {
+          renderMiniPiece(nCtx, board.queue[i], 0, i * slotH, nCanvas.width, slotH);
+        }
+      }
+
+      function renderOpponentMini(compactState) {
+        const canvas = document.getElementById('canvasOpponent');
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        const cell = w / COLS;
+        ctx.fillStyle = '#090f1d';
+        ctx.fillRect(0, 0, w, h);
+        if (!compactState || !compactState.rows) return;
+        for (let r = 0; r < compactState.rows.length; r++) {
+          const rowStr = compactState.rows[r];
+          for (let c = 0; c < COLS; c++) {
+            const ch = rowStr[c];
+            if (ch && ch !== '.') {
+              ctx.fillStyle = (PIECE_COLORS[ch] || PIECE_COLORS.G).fill;
+              ctx.fillRect(c * cell + 0.5, r * cell + 0.5, cell - 1, cell - 1);
+            }
+          }
+        }
+      }
+
+      // ============================================================
+      // 5. アプリケーション状態 & UI要素
+      // ============================================================
+      let playMode = 'solo'; // 'solo' | 'cpu' | 'online'
+      let selectedGenre = 'color';
+      let selectedDifficulty = 'easy';
+      let selectedTimeLimit = 0; // 0 | 60 | 180
+      let selectedSpeed = 'normal';
+      let selectedCpuLevel = 'normal';
+
+      // オンライン関連
+      let peer = null;
+      let conn = null;
+      let isHost = false;
+      let currentRoomCode = '';
+      let guestDifficulty = null;
+      let opponentDifficulty = null;
+      let onlineSyncTimer = null;
+      let rematchRequestedByMe = false;
+      let rematchRequestedByOpp = false;
+
+      // 試合ランタイム状態
+      let playerBoard = null;
+      let cpuBoard = null;
+      let remoteState = null;
+      let gameRunning = false;
+      let isPaused = false;
+      let remainingSec = 0;
+      let timeUpPending = false;
+      let lastFrameTs = 0;
+      let rafId = null;
+      let cpuThinkTimer = 0;
+      let cpuQuizTimer = 0;
+      let cpuPendingAttack = 0;
+
+      // クイズタイマー状態
+      let activeQuiz = null;
+      let quizEndTime = 0;
+      let quizTickId = null;
+      let quizCloseTimeout = null;
+      let toastTimeout = null;
+
+      // DOMショートカット
+      const $ = (id) => document.getElementById(id);
+
+      function showScreen(screenId) {
+        ['screenTitle', 'screenHostWait', 'screenGuestSetup', 'screenGame'].forEach(id => {
+          $(id).classList.toggle('hidden', id !== screenId);
+        });
+      }
+
+      function showToast(text, colorClass = 'border-amber-400/60 text-amber-200') {
+        const el = $('boardToast');
+        el.textContent = text;
+        el.className = `pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-extrabold whitespace-nowrap transition-opacity duration-200 bg-slate-900/95 border shadow-lg ${colorClass}`;
+        el.style.opacity = '1';
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => { el.style.opacity = '0'; }, 1650);
+      }
+
+      function getHighScore(genre) {
+        try {
+          return Number(localStorage.getItem(`bqb_hs_${genre}`) || 0);
+        } catch (_) {
+          return 0;
+        }
+      }
+
+      function saveHighScore(genre, score) {
+        try {
+          const prev = getHighScore(genre);
+          if (score > prev) localStorage.setItem(`bqb_hs_${genre}`, String(score));
+        } catch (_) {}
+      }
+
+      function updateTitleUI() {
+        $('genreHighScoreBadge').textContent = `ベスト: ${getHighScore(selectedGenre).toLocaleString()}`;
+        const activeTabCls = 'py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white shadow transition';
+        const idleTabCls = 'py-2 text-xs font-bold rounded-lg text-slate-300 hover:text-white transition';
+        $('tabSolo').className = playMode === 'solo' ? activeTabCls : idleTabCls;
+        $('tabCpu').className = playMode === 'cpu' ? activeTabCls : idleTabCls;
+        $('tabOnline').className = playMode === 'online' ? activeTabCls : idleTabCls;
+
+        $('cpuStrengthBox').classList.toggle('hidden', playMode !== 'cpu');
+        $('localStartBox').classList.toggle('hidden', playMode === 'online');
+        $('onlinePanel').classList.toggle('hidden', playMode !== 'online');
+        $('btnStartLocal').textContent = playMode === 'solo' ? '1人用スタート！' : 'CPU対戦スタート！';
+      }
+
+      function resizeMainCanvas() {
+        const arena = $('arenaContainer');
+        if (!arena || $('screenGame').classList.contains('hidden')) return;
+        const availH = Math.max(240, arena.clientHeight - 8);
+        const availW = Math.max(120, arena.clientWidth - (window.innerWidth < 640 ? 168 : 260));
+        const cell = Math.max(12, Math.floor(Math.min(availH / VISIBLE_ROWS, availW / COLS)));
+        const canvas = $('canvasPlayer');
+        canvas.width = cell * COLS;
+        canvas.height = cell * VISIBLE_ROWS;
+        canvas.style.width = `${canvas.width}px`;
+        canvas.style.height = `${canvas.height}px`;
+        if (playerBoard) renderMainBoard(canvas, playerBoard);
+      }
+
+      // ============================================================
+      // 6. ゲーム開始・終了・時間切れ同期
+      // ============================================================
+      function updateHud() {
+        if (!playerBoard) return;
+        const gMeta = GENRE_META[selectedGenre];
+        const dMeta = DIFF_META[selectedDifficulty];
+        $('hudGenreBadge').textContent = `${gMeta.emoji} ${gMeta.label}`;
+        $('hudGenreBadge').className = `px-2 py-0.5 rounded-md font-bold border truncate ${gMeta.badgeClass}`;
+        $('hudDiffBadge').textContent = `${dMeta.emoji} ${dMeta.label}`;
+        $('hudScore').textContent = playerBoard.score.toLocaleString();
+        $('hudLines').textContent = String(playerBoard.lines);
+        $('hudCombo').textContent = String(playerBoard.combo);
+        $('hudPending').textContent = String(playerBoard.pendingGarbage);
+
+        const timerEl = $('hudTimer');
+        if (selectedTimeLimit > 0) {
+          const sec = Math.max(0, Math.ceil(remainingSec));
+          const m = Math.floor(sec / 60);
+          const s = sec % 60;
+          timerEl.textContent = `${m}:${String(s).padStart(2, '0')}`;
+          timerEl.classList.toggle('timer-danger', sec <= 15);
+        } else {
+          timerEl.textContent = '∞';
+          timerEl.classList.remove('timer-danger');
+        }
+
+        if (playMode === 'cpu' && cpuBoard) {
+          const cLbl = selectedCpuLevel === 'easy' ? 'よわい' : selectedCpuLevel === 'hard' ? 'つよい' : 'ふつう';
+          $('oppNameLabel').textContent = `CPU（${cLbl}）`;
+          $('oppScoreLabel').textContent = `${cpuBoard.score.toLocaleString()}点`;
+          $('oppQuizBadge').classList.toggle('hidden', !cpuBoard.isQuizzing);
+        } else if (playMode === 'online') {
+          const oDiff = opponentDifficulty && DIFF_META[opponentDifficulty]
+            ? `${DIFF_META[opponentDifficulty].label}`
+            : '対戦中';
+          $('oppNameLabel').textContent = `相手（${oDiff}）`;
+          $('oppScoreLabel').textContent = `${(remoteState ? remoteState.score : 0).toLocaleString()}点`;
+          $('oppQuizBadge').classList.toggle('hidden', !(remoteState && remoteState.isQuizzing));
+        }
+      }
+
+      function startMatch() {
+        ensureAudio();
+        clearQuizTimers();
+        $('modalQuiz').classList.add('hidden');
+        $('modalPause').classList.add('hidden');
+        $('modalResult').classList.add('hidden');
+
+        playerBoard = new BlockBoard(selectedSpeed);
+        cpuBoard = playMode === 'cpu' ? new BlockBoard(selectedSpeed) : null;
+        remoteState = playMode === 'online' ? { rows: null, score: 0, lines: 0, sentGarbage: 0, isQuizzing: false } : null;
+
+        remainingSec = selectedTimeLimit;
+        timeUpPending = false;
+        isPaused = false;
+        gameRunning = true;
+        cpuThinkTimer = 0;
+        cpuQuizTimer = 0;
+        cpuPendingAttack = 0;
+        rematchRequestedByMe = false;
+        rematchRequestedByOpp = false;
+
+        // オンライン対戦中は停止ボタンを非表示（5教科バトル仕様継承）
+        $('btnPause').classList.toggle('hidden', playMode === 'online');
+        $('opponentPanel').classList.toggle('hidden', playMode === 'solo');
+        $('pendingBox').classList.toggle('hidden', playMode === 'solo');
+
+        showScreen('screenGame');
+        resizeMainCanvas();
+        updateHud();
+        renderHoldAndNext(playerBoard);
+        if (playMode !== 'solo') {
+          renderOpponentMini(playMode === 'cpu' ? cpuBoard.serializeCompact() : remoteState);
+        }
+
+        if (playMode === 'online') {
+          clearInterval(onlineSyncTimer);
+          onlineSyncTimer = setInterval(sendOnlineState, 220);
+        }
+
+        cancelAnimationFrame(rafId);
+        lastFrameTs = performance.now();
+        rafId = requestAnimationFrame(gameLoop);
+      }
+
+      function resolveTimeUpWinner(myScore, oppScore, mySent, oppSent) {
+        if (myScore > oppScore) return { outcome: 'win', reason: `時間切れ！スコア差で勝利（${myScore.toLocaleString()} vs ${oppScore.toLocaleString()}）` };
+        if (myScore < oppScore) return { outcome: 'lose', reason: `時間切れ…スコア差で敗北（${myScore.toLocaleString()} vs ${oppScore.toLocaleString()}）` };
+        if (mySent > oppSent) return { outcome: 'win', reason: `同点！送信ライン数で勝利（${mySent}段 vs ${oppSent}段）` };
+        if (mySent < oppSent) return { outcome: 'lose', reason: `同点…送信ライン数で敗北（${mySent}段 vs ${oppSent}段）` };
+        return { outcome: 'draw', reason: `スコア・送信ライン数ともに同点のため引き分け！` };
+      }
+
+      function checkTimeUpResolution() {
+        if (!timeUpPending || !gameRunning) return;
+        if (playerBoard.isQuizzing) return;
+
+        if (playMode === 'solo') {
+          finishGame('solo_timeup', `タイムアップ！制限時間内に ${playerBoard.lines} ライン消去しました`);
+          return;
+        }
+        if (playMode === 'cpu') {
+          if (cpuBoard.isQuizzing) return;
+          const res = resolveTimeUpWinner(playerBoard.score, cpuBoard.score, playerBoard.sentGarbage, cpuBoard.sentGarbage);
+          finishGame(res.outcome, res.reason);
+          return;
+        }
+        if (playMode === 'online') {
+          if (!isHost) return; // ホストが両者のクイズ確定を待ってTIMEUP_RESULTを送信
+          if (remoteState && remoteState.isQuizzing) return;
+          const oppScore = remoteState ? remoteState.score : 0;
+          const oppSent = remoteState ? remoteState.sentGarbage : 0;
+          const res = resolveTimeUpWinner(playerBoard.score, oppScore, playerBoard.sentGarbage, oppSent);
+          const guestOutcome = res.outcome === 'win' ? 'lose' : res.outcome === 'lose' ? 'win' : 'draw';
+          if (conn && conn.open) {
+            conn.send({
+              type: 'TIMEUP_RESULT',
+              winner: res.outcome,
+              guestOutcome,
+              hostScore: playerBoard.score,
+              guestScore: oppScore,
+              hostSent: playerBoard.sentGarbage,
+              guestSent: oppSent
+            });
+          }
+          finishGame(res.outcome, res.reason);
+        }
+      }
+
+      function finishGame(outcome, reasonText) {
+        if (!gameRunning) return;
+        gameRunning = false;
+        isPaused = false;
+        clearQuizTimers();
+        clearInterval(onlineSyncTimer);
+        cancelAnimationFrame(rafId);
+
+        $('modalQuiz').classList.add('hidden');
+        $('modalPause').classList.add('hidden');
+        $('btnPause').classList.add('hidden');
+
+        if (playMode === 'solo') {
+          saveHighScore(selectedGenre, playerBoard.score);
+          $('resEmoji').textContent = outcome === 'solo_timeup' ? '⏱️' : '🧩';
+          $('resTitle').textContent = outcome === 'solo_timeup' ? 'TIME UP!' : 'GAME OVER';
+          $('resTitle').className = 'text-2xl font-extrabold text-cyan-300 mb-1';
+          $('resOppScoreBox').classList.add('hidden');
+          SFX.win();
+        } else {
+          $('resOppScoreBox').classList.remove('hidden');
+          const oppScore = playMode === 'cpu' ? (cpuBoard ? cpuBoard.score : 0) : (remoteState ? remoteState.score : 0);
+          $('resOppScore').textContent = oppScore.toLocaleString();
+          if (outcome === 'win') {
+            $('resEmoji').textContent = '🏆';
+            $('resTitle').textContent = 'YOU WIN!';
+            $('resTitle').className = 'text-2xl font-extrabold text-amber-300 mb-1';
+            SFX.win();
+          } else if (outcome === 'draw') {
+            $('resEmoji').textContent = '🤝';
+            $('resTitle').textContent = 'DRAW!';
+            $('resTitle').className = 'text-2xl font-extrabold text-cyan-300 mb-1';
+            SFX.clear(2);
+          } else {
+            $('resEmoji').textContent = '💥';
+            $('resTitle').textContent = 'YOU LOSE...';
+            $('resTitle').className = 'text-2xl font-extrabold text-rose-400 mb-1';
+            SFX.lose();
+          }
+        }
+
+        $('resReason').textContent = reasonText;
+        $('resMyScore').textContent = playerBoard.score.toLocaleString();
+        $('resLines').textContent = String(playerBoard.lines);
+        $('resSent').textContent = String(playerBoard.sentGarbage);
+        const pct = playerBoard.quizTotal > 0 ? Math.round((playerBoard.quizCorrect / playerBoard.quizTotal) * 100) : 0;
+        $('resQuizAcc').textContent = `${playerBoard.quizCorrect} / ${playerBoard.quizTotal} (${pct}%)`;
+        $('resRematchNote').textContent = '';
+        $('btnRematch').disabled = false;
+        $('btnRematch').textContent = playMode === 'online' ? '同じ部屋で再戦する' : 'もう一度遊ぶ';
+        $('modalResult').classList.remove('hidden');
+      }
+
+      // ============================================================
+      // 7. クイズ出題・相殺・送信処理
+      // ============================================================
+      function clearQuizTimers() {
+        clearInterval(quizTickId);
+        clearTimeout(quizCloseTimeout);
+        quizTickId = null;
+        quizCloseTimeout = null;
+        activeQuiz = null;
+      }
+
+      function triggerPlayerQuiz(linesCleared, power) {
+        if (!gameRunning || playerBoard.isQuizzing) return;
+        playerBoard.isQuizzing = true;
+        playerBoard.quizTotal += 1;
+        if (playMode === 'online') sendOnlineState();
+
+        const qObj = pickQuestion(selectedGenre, selectedDifficulty);
+        activeQuiz = { qObj, linesCleared, power, answered: false };
+
+        const gMeta = GENRE_META[selectedGenre];
+        $('quizGenreTag').textContent = `${gMeta.emoji} ${gMeta.label}（${DIFF_META[selectedDifficulty].label}）`;
+        $('quizGenreTag').className = `px-2 py-0.5 rounded-md text-xs font-bold border ${gMeta.badgeClass}`;
+        $('quizPowerTag').textContent = playMode === 'solo'
+          ? `✨ ${linesCleared}ラインボーナス`
+          : `⚡ 攻撃威力 ${power}段`;
+        $('quizQuestion').textContent = qObj.q;
+
+        const choicesBox = $('quizChoices');
+        choicesBox.innerHTML = '';
+        const labels = ['A', 'B', 'C', 'D'];
+        qObj.c.forEach((choiceText, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-touch w-full text-left px-3 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs sm:text-sm font-semibold text-slate-100 flex items-start gap-2';
+          btn.innerHTML = `<span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-slate-950 text-cyan-300 font-bold text-xs shrink-0 mt-0.5">${labels[idx]}</span><span></span>`;
+          btn.querySelectorAll('span')[1].textContent = choiceText;
+          btn.addEventListener('click', () => resolvePlayerQuiz(idx));
+          choicesBox.appendChild(btn);
+        });
+
+        $('quizFeedback').classList.add('hidden');
+        $('modalQuiz').classList.remove('hidden');
+
+        quizEndTime = performance.now() + 10000;
+        clearInterval(quizTickId);
+        quizTickId = setInterval(() => {
+          if (!activeQuiz || activeQuiz.answered || isPaused) return;
+          const left = Math.max(0, quizEndTime - performance.now());
+          $('quizTimerText').textContent = `${(left / 1000).toFixed(1)}s`;
+          $('quizTimerBar').style.width = `${(left / 10000) * 100}%`;
+          if (left <= 0) {
+            resolvePlayerQuiz(-1);
+          }
+        }, 60);
+      }
+
+      function resolvePlayerQuiz(chosenIdx) {
+        if (!activeQuiz || activeQuiz.answered) return;
+        activeQuiz.answered = true;
+        clearInterval(quizTickId);
+
+        const { qObj, linesCleared, power } = activeQuiz;
+        const isCorrect = chosenIdx === qObj.a;
+
+        const buttons = $('quizChoices').querySelectorAll('button');
+        buttons.forEach((b, idx) => {
+          b.disabled = true;
+          if (idx === qObj.a) {
+            b.className = 'w-full text-left px-3 py-2.5 rounded-xl bg-emerald-600/35 border border-emerald-400 text-xs sm:text-sm font-bold text-emerald-100 flex items-start gap-2';
+          } else if (idx === chosenIdx) {
+            b.className = 'w-full text-left px-3 py-2.5 rounded-xl bg-rose-600/35 border border-rose-400 text-xs sm:text-sm font-bold text-rose-100 flex items-start gap-2';
+          } else {
+            b.className += ' opacity-45';
+          }
+        });
+
+        const fb = $('quizFeedback');
+        fb.classList.remove('hidden');
+
+        if (isCorrect) {
+          playerBoard.quizCorrect += 1;
+          SFX.correct();
+          const bonusPts = linesCleared * 150 + power * 40;
+          playerBoard.score += bonusPts;
+
+          let actionMsg = `⭕ 正解！＋${bonusPts}点`;
+          if (playMode !== 'solo') {
+            const canceled = Math.min(playerBoard.pendingGarbage, power);
+            playerBoard.pendingGarbage -= canceled;
+            const sendAmt = power - canceled;
+            if (sendAmt > 0) {
+              playerBoard.sentGarbage += sendAmt;
+              sendGarbageToOpponent(sendAmt);
+            }
+            // 相殺のみ / 相殺＋送信 / 送信のみを明確に区別（5教科バトル仕様継承）
+            if (canceled > 0 && sendAmt === 0) {
+              actionMsg = `🛡️ 予告ライン ${canceled}段を相殺！`;
+              showToast(`🛡️ 予告ライン ${canceled}段を相殺！`, 'border-cyan-400 text-cyan-200');
+            } else if (canceled > 0 && sendAmt > 0) {
+              actionMsg = `🛡️ ${canceled}段相殺 ＋ ⚡ ${sendAmt}段を相手へ送信！`;
+              showToast(`🛡️ ${canceled}段相殺 ＋ ⚡ ${sendAmt}段送信！`, 'border-amber-400 text-amber-200');
+            } else {
+              actionMsg = `⚡ ライン攻撃 ${sendAmt}段を相手へ送信！`;
+              showToast(`⚡ ${sendAmt}段を送信！`, 'border-fuchsia-400 text-fuchsia-200');
+            }
+          } else {
+            showToast(`✨ 正解ボーナス ＋${bonusPts}点`, 'border-emerald-400 text-emerald-200');
+          }
+
+          fb.className = 'mt-3 p-2.5 rounded-xl text-xs leading-relaxed border bg-emerald-950/70 border-emerald-500/60 text-emerald-100';
+          fb.innerHTML = `<div class="font-extrabold mb-1">${actionMsg}</div><div class="text-emerald-200/90"></div>`;
+          fb.querySelectorAll('div')[1].textContent = qObj.exp;
+        } else {
+          SFX.wrong();
+          const prefix = chosenIdx === -1 ? '⏱️ 時間切れ…' : '❌ 不正解…';
+          fb.className = 'mt-3 p-2.5 rounded-xl text-xs leading-relaxed border bg-rose-950/70 border-rose-500/60 text-rose-100';
+          fb.innerHTML = `<div class="font-extrabold mb-1">${prefix} 正解は「${qObj.c[qObj.a]}」</div><div class="text-rose-200/90"></div>`;
+          fb.querySelectorAll('div')[1].textContent = qObj.exp;
+        }
+
+        updateHud();
+        const delayMs = isCorrect ? 1150 : 1550;
+        clearTimeout(quizCloseTimeout);
+        quizCloseTimeout = setTimeout(() => {
+          $('modalQuiz').classList.add('hidden');
+          if (playerBoard) playerBoard.isQuizzing = false;
+          activeQuiz = null;
+          if (playMode === 'online') sendOnlineState();
+          checkTimeUpResolution();
+        }, delayMs);
+      }
+
+      function sendGarbageToOpponent(amount) {
+        if (amount <= 0) return;
+        if (playMode === 'cpu' && cpuBoard) {
+          cpuBoard.pendingGarbage += amount;
+        } else if (playMode === 'online' && conn && conn.open) {
+          conn.send({ type: 'GARBAGE', amount });
+        }
+      }
+
+      // ============================================================
+      // 8. CPU AI ロジック
+      // ============================================================
+      function updateCpu(dtMs) {
+        if (!cpuBoard || cpuBoard.isGameOver) return;
+
+        if (cpuBoard.isQuizzing) {
+          cpuQuizTimer -= dtMs;
+          if (cpuQuizTimer <= 0) {
+            cpuBoard.isQuizzing = false;
+            const acc = selectedCpuLevel === 'easy' ? 0.52 : selectedCpuLevel === 'hard' ? 0.84 : 0.68;
+            if (Math.random() < acc) {
+              const pwr = cpuPendingAttack;
+              cpuBoard.score += pwr * 80;
+              const canceled = Math.min(cpuBoard.pendingGarbage, pwr);
+              cpuBoard.pendingGarbage -= canceled;
+              const sendAmt = pwr - canceled;
+              if (sendAmt > 0) {
+                cpuBoard.sentGarbage += sendAmt;
+                playerBoard.pendingGarbage += sendAmt;
+                SFX.garbage();
+                showToast(`⚠️ 相手から予告 ${sendAmt}段！`, 'border-rose-400 text-rose-200');
+              }
+            }
+            cpuPendingAttack = 0;
+            checkTimeUpResolution();
+          }
+          return;
+        }
+
+        const stepMs = selectedCpuLevel === 'easy' ? 1150 : selectedCpuLevel === 'hard' ? 460 : 760;
+        cpuThinkTimer += dtMs;
+        if (cpuThinkTimer < stepMs) return;
+        cpuThinkTimer = 0;
+
+        // 簡易ヒューリスティックで良さそうな回転・列を選んで落とす
+        if (cpuBoard.active) {
+          let bestX = cpuBoard.active.x;
+          let bestRot = 0;
+          let bestScore = -1e9;
+          let testMat = cpuBoard.active.matrix.map(r => r.slice());
+
+          for (let rot = 0; rot < 4; rot++) {
+            for (let tx = -2; tx < COLS + 2; tx++) {
+              if (cpuBoard.collides(testMat, tx, cpuBoard.active.y)) continue;
+              let ty = cpuBoard.active.y;
+              while (!cpuBoard.collides(testMat, tx, ty + 1)) ty++;
+              // 評価：低い位置を好み、穴を減らす
+              let score = ty * 6;
+              if (selectedCpuLevel === 'easy') score += (Math.random() - 0.5) * 28;
+              else if (selectedCpuLevel === 'normal') score += (Math.random() - 0.5) * 10;
+              else score += (Math.random() - 0.5) * 3;
+              if (score > bestScore) {
+                bestScore = score;
+                bestX = tx;
+                bestRot = rot;
+              }
+            }
+            testMat = rotateMatrixCW(testMat);
+          }
+
+          for (let i = 0; i < bestRot; i++) cpuBoard.rotate(1);
+          cpuBoard.active.x = bestX;
+          const res = cpuBoard.hardDrop();
+          if (res && res.linesCleared > 0) {
+            cpuBoard.isQuizzing = true;
+            cpuPendingAttack = res.power;
+            cpuQuizTimer = selectedCpuLevel === 'easy' ? 3200 : selectedCpuLevel === 'hard' ? 1700 : 2400;
+          }
+          if (cpuBoard.isGameOver) {
+            finishGame('win', 'CPUが積み上がりました！あなたの勝利です！');
+          }
+        }
+      }
+
+      // ============================================================
+      // 9. メインゲームループ
+      // ============================================================
+      function handlePlayerLockResult(res) {
+        if (!res) return;
+        renderHoldAndNext(playerBoard);
+        if (res.linesCleared > 0) {
+          SFX.clear(res.linesCleared);
+          triggerPlayerQuiz(res.linesCleared, res.power);
+        } else {
+          SFX.drop();
+        }
+        if (playerBoard.isGameOver) {
+          if (playMode === 'online' && conn && conn.open) {
+            conn.send({ type: 'GAMEOVER', score: playerBoard.score, sentGarbage: playerBoard.sentGarbage });
+          }
+          finishGame(playMode === 'solo' ? 'solo_over' : 'lose', 'ブロックが一番上まで積み上がりました');
+        }
+      }
+
+      function gameLoop(ts) {
+        if (!gameRunning) return;
+        const dt = Math.min(80, ts - lastFrameTs);
+        lastFrameTs = ts;
+
+        if (!isPaused) {
+          if (selectedTimeLimit > 0 && !timeUpPending) {
+            remainingSec -= dt / 1000;
+            if (remainingSec <= 0) {
+              remainingSec = 0;
+              timeUpPending = true;
+              checkTimeUpResolution();
+            }
+          }
+
+          if (gameRunning && !timeUpPending) {
+            const pRes = playerBoard.update(dt);
+            if (pRes) handlePlayerLockResult(pRes);
+
+            if (playMode === 'cpu' && gameRunning) {
+              updateCpu(dt);
+              renderOpponentMini(cpuBoard.serializeCompact());
+            }
+          }
+
+          renderMainBoard($('canvasPlayer'), playerBoard);
+          updateHud();
+        }
+
+        if (gameRunning) {
+          rafId = requestAnimationFrame(gameLoop);
+        }
+      }
+
+      // ============================================================
+      // 10. オンライン対戦（PeerJS + QRCode.js + openGuestSetup）
+      // ============================================================
+      function generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+
+      function cleanupPeer() {
+        clearInterval(onlineSyncTimer);
+        if (conn) { try { conn.close(); } catch (_) {} conn = null; }
+        if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
+      }
+
+      function createOnlineRoom() {
+        if (typeof Peer === 'undefined') {
+          $('onlineStatusMsg').textContent = 'オンライン接続ライブラリを読み込めませんでした。';
+          return;
+        }
+        cleanupPeer();
+        isHost = true;
+        opponentDifficulty = null;
+        currentRoomCode = generateRoomCode();
+        const peerId = `bqb-room-${currentRoomCode}`;
+
+        $('displayRoomCode').textContent = currentRoomCode;
+        const gMeta = GENRE_META[selectedGenre];
+        const tStr = selectedTimeLimit === 0 ? '無制限' : `${selectedTimeLimit / 60}分`;
+        $('hostWaitSummary').textContent = `${gMeta.emoji} ${gMeta.label} / 自分:${DIFF_META[selectedDifficulty].label} / 時間:${tStr}`;
+        $('hostWaitStatus').textContent = '接続サーバーへ登録中…';
+
+        const qrBox = $('qrContainer');
+        qrBox.innerHTML = '';
+        const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`;
+        if (typeof QRCode !== 'undefined') {
+          new QRCode(qrBox, { text: inviteUrl, width: 176, height: 176 });
+        }
+
+        showScreen('screenHostWait');
+
+        peer = new Peer(peerId);
+        peer.on('open', () => {
+          $('hostWaitStatus').textContent = '準備完了！相手の参加を待っています…';
+        });
+        peer.on('connection', (incoming) => {
+          if (conn && conn.open) { incoming.close(); return; }
+          conn = incoming;
+          setupOnlineConnection();
+        });
+        peer.on('error', (err) => {
+          $('hostWaitStatus').textContent = `接続エラー: ${err.type || err.message}`;
+        });
+      }
+
+      function openGuestSetup(codeFromUrl = null) {
+        const code = (codeFromUrl || $('inputRoomCode').value || '').trim().toUpperCase();
+        if (!code) {
+          $('onlineStatusMsg').textContent = '合言葉を入力してください。';
+          return;
+        }
+        currentRoomCode = code;
+        guestDifficulty = null; // 初期状態は未選択
+        $('guestRoomCodeLabel').textContent = code;
+        $('guestSetupStatus').textContent = '';
+        $('btnGuestReady').disabled = true;
+        document.querySelectorAll('.gdiff-btn').forEach(btn => {
+          btn.className = 'gdiff-btn py-3 rounded-xl border border-slate-700 bg-slate-800/80 text-xs font-bold text-slate-200 hover:border-cyan-400 transition';
+        });
+        showScreen('screenGuestSetup');
+      }
+
+      function joinOnlineRoom(codeRaw) {
+        if (typeof Peer === 'undefined') {
+          $('guestSetupStatus').textContent = 'オンライン接続ライブラリを読み込めませんでした。';
+          return;
+        }
+        cleanupPeer();
+        isHost = false;
+        opponentDifficulty = null;
+        currentRoomCode = codeRaw.trim().toUpperCase();
+        const targetPeerId = `bqb-room-${currentRoomCode}`;
+
+        $('guestSetupStatus').textContent = '相手を探しています…';
+        $('btnGuestReady').disabled = true;
+
+        peer = new Peer();
+        peer.on('open', () => {
+          conn = peer.connect(targetPeerId, { reliable: true });
+          setupOnlineConnection();
+        });
+        peer.on('error', (err) => {
+          $('guestSetupStatus').textContent = `接続できませんでした（${err.type || err.message}）`;
+          $('btnGuestReady').disabled = false;
+        });
+      }
+
+      function setupOnlineConnection() {
+        if (!conn) return;
+        conn.on('open', () => {
+          if (isHost) {
+            conn.send({
+              type: 'INIT',
+              genre: selectedGenre,
+              timeLimit: selectedTimeLimit,
+              speed: selectedSpeed,
+              hostDifficulty: selectedDifficulty
+            });
+          } else {
+            conn.send({
+              type: 'JOIN_INFO',
+              difficulty: selectedDifficulty
+            });
+          }
+        });
+
+        conn.on('data', (msg) => {
+          if (!msg || !msg.type) return;
+          switch (msg.type) {
+            case 'INIT':
+              selectedGenre = GENRE_META[msg.genre] ? msg.genre : 'color';
+              selectedTimeLimit = Number(msg.timeLimit) || 0;
+              selectedSpeed = msg.speed || 'normal';
+              opponentDifficulty = msg.hostDifficulty || null;
+              playMode = 'online';
+              startMatch();
+              break;
+            case 'JOIN_INFO':
+              opponentDifficulty = msg.difficulty || null;
+              playMode = 'online';
+              startMatch();
+              break;
+            case 'STATE':
+              remoteState = msg.state;
+              renderOpponentMini(remoteState);
+              updateHud();
+              if (timeUpPending) checkTimeUpResolution();
+              break;
+            case 'GARBAGE':
+              if (playerBoard && gameRunning) {
+                const amt = Number(msg.amount) || 0;
+                playerBoard.pendingGarbage += amt;
+                SFX.garbage();
+                showToast(`⚠️ 相手から予告 ${amt}段！`, 'border-rose-400 text-rose-200');
+                updateHud();
+              }
+              break;
+            case 'GAMEOVER':
+              if (remoteState) {
+                remoteState.score = Number(msg.score) || remoteState.score;
+                remoteState.sentGarbage = Number(msg.sentGarbage) || remoteState.sentGarbage;
+              }
+              finishGame('win', '相手のブロックが積み上がりました！あなたの勝利です！');
+              break;
+            case 'TIMEUP_RESULT':
+              if (remoteState) {
+                remoteState.score = Number(msg.hostScore) || 0;
+                remoteState.sentGarbage = Number(msg.hostSent) || 0;
+              }
+              {
+                const myOutcome = msg.guestOutcome || 'draw';
+                const reason = myOutcome === 'win'
+                  ? `時間切れ！あなたの勝利（${msg.guestScore.toLocaleString()} vs ${msg.hostScore.toLocaleString()}）`
+                  : myOutcome === 'lose'
+                  ? `時間切れ…相手の勝利（${msg.guestScore.toLocaleString()} vs ${msg.hostScore.toLocaleString()}）`
+                  : 'スコア・送信ライン数ともに同点のため引き分け！';
+                finishGame(myOutcome, reason);
+              }
+              break;
+            case 'REMATCH':
+              rematchRequestedByOpp = true;
+              if (rematchRequestedByMe) {
+                startMatch();
+              } else {
+                $('resRematchNote').textContent = '相手が再戦を希望しています！「同じ部屋で再戦する」を押すと開始します。';
+              }
+              break;
+          }
+        });
+
+        conn.on('close', () => {
+          if (gameRunning) {
+            finishGame('win', '相手の接続が切れました');
+          }
+        });
+      }
+
+      function sendOnlineState() {
+        if (!conn || !conn.open || !playerBoard) return;
+        conn.send({ type: 'STATE', state: playerBoard.serializeCompact() });
+      }
+
+      // ============================================================
+      // 11. イベントリスナー登録
+      // ============================================================
+      $('tabSolo').addEventListener('click', () => { playMode = 'solo'; updateTitleUI(); });
+      $('tabCpu').addEventListener('click', () => { playMode = 'cpu'; updateTitleUI(); });
+      $('tabOnline').addEventListener('click', () => { playMode = 'online'; updateTitleUI(); });
+
+      document.querySelectorAll('.genre-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedGenre = btn.dataset.genre;
+          const activeStyles = {
+            color: 'bg-rose-500/20 border-rose-400 text-rose-100 shadow',
+            fashion: 'bg-amber-500/20 border-amber-400 text-amber-100 shadow',
+            life: 'bg-emerald-500/20 border-emerald-400 text-emerald-100 shadow'
+          };
+          document.querySelectorAll('.genre-btn').forEach(b => {
+            const g = b.dataset.genre;
+            b.className = `genre-btn flex flex-col items-center p-2 rounded-xl border text-center transition ${g === selectedGenre ? activeStyles[g] : 'bg-slate-800/70 border-slate-700 text-slate-300'}`;
+          });
+          updateTitleUI();
+        });
+      });
+
+      document.querySelectorAll('.diff-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedDifficulty = btn.dataset.diff;
+          document.querySelectorAll('.diff-btn').forEach(b => {
+            b.className = `diff-btn py-2 px-2 rounded-xl border text-xs font-bold transition ${b.dataset.diff === selectedDifficulty ? 'bg-cyan-500/20 border-cyan-400 text-cyan-100' : 'bg-slate-800/70 border-slate-700 text-slate-300'}`;
+          });
+        });
+      });
+
+      document.querySelectorAll('.time-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedTimeLimit = Number(btn.dataset.time);
+          document.querySelectorAll('.time-btn').forEach(b => {
+            b.className = `time-btn py-1.5 rounded-lg text-[11px] font-bold border ${Number(b.dataset.time) === selectedTimeLimit ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-800 border-slate-700 text-slate-300'}`;
+          });
+        });
+      });
+
+      document.querySelectorAll('.speed-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedSpeed = btn.dataset.speed;
+          document.querySelectorAll('.speed-btn').forEach(b => {
+            b.className = `speed-btn py-1.5 rounded-lg text-[11px] font-bold border ${b.dataset.speed === selectedSpeed ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-800 border-slate-700 text-slate-300'}`;
+          });
+        });
+      });
+
+      document.querySelectorAll('.cpu-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedCpuLevel = btn.dataset.cpu;
+          document.querySelectorAll('.cpu-btn').forEach(b => {
+            b.className = `cpu-btn py-1.5 rounded-lg text-xs font-bold border ${b.dataset.cpu === selectedCpuLevel ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-800 border-slate-700 text-slate-300'}`;
+          });
+        });
+      });
+
+      $('btnStartLocal').addEventListener('click', startMatch);
+      $('btnCreateRoom').addEventListener('click', createOnlineRoom);
+      $('btnJoinRoom').addEventListener('click', () => openGuestSetup());
+
+      $('btnCancelHost').addEventListener('click', () => {
+        cleanupPeer();
+        showScreen('screenTitle');
+      });
+
+      $('btnCopyUrl').addEventListener('click', () => {
+        const url = `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`;
+        const okMsg = () => { $('hostWaitStatus').textContent = '招待URLをコピーしました！'; };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(okMsg).catch(() => {
+            fallbackCopy(url);
+            okMsg();
+          });
+        } else {
+          fallbackCopy(url);
+          okMsg();
+        }
+      });
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+
+      // ゲスト準備画面の難易度ボタン
+      document.querySelectorAll('.gdiff-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          guestDifficulty = btn.dataset.gdiff;
+          document.querySelectorAll('.gdiff-btn').forEach(b => {
+            b.className = `gdiff-btn py-3 rounded-xl border text-xs font-bold transition ${b.dataset.gdiff === guestDifficulty ? 'bg-cyan-500/25 border-cyan-400 text-cyan-100 shadow' : 'border-slate-700 bg-slate-800/80 text-slate-200'}`;
+          });
+          $('btnGuestReady').disabled = false;
+        });
+      });
+
+      $('btnGuestBack').addEventListener('click', () => {
+        cleanupPeer();
+        guestDifficulty = null;
+        showScreen('screenTitle');
+      });
+
+      $('btnGuestReady').addEventListener('click', () => {
+        if (!guestDifficulty) return;
+        selectedDifficulty = guestDifficulty;
+        playMode = 'online';
+        joinOnlineRoom(currentRoomCode);
+      });
+
+      // ヘッダー・モーダルボタン
+      $('btnSound').addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        $('btnSound').textContent = soundEnabled ? '🔊 音ON' : '🔇 音OFF';
+        if (soundEnabled) ensureAudio();
+      });
+
+      $('btnRules').addEventListener('click', () => $('modalRules').classList.remove('hidden'));
+      $('btnCloseRules').addEventListener('click', () => $('modalRules').classList.add('hidden'));
+
+      $('btnPause').addEventListener('click', () => {
+        if (!gameRunning || playMode === 'online') return;
+        isPaused = true;
+        $('modalPause').classList.remove('hidden');
+      });
+
+      $('btnResume').addEventListener('click', () => {
+        isPaused = false;
+        lastFrameTs = performance.now();
+        $('modalPause').classList.add('hidden');
+      });
+
+      $('btnQuitToTitle').addEventListener('click', () => {
+        gameRunning = false;
+        isPaused = false;
+        clearQuizTimers();
+        cancelAnimationFrame(rafId);
+        cleanupPeer();
+        $('modalPause').classList.add('hidden');
+        $('btnPause').classList.add('hidden');
+        showScreen('screenTitle');
+        updateTitleUI();
+      });
+
+      $('btnBackTitle').addEventListener('click', () => {
+        cleanupPeer();
+        $('modalResult').classList.add('hidden');
+        showScreen('screenTitle');
+        updateTitleUI();
+      });
+
+      $('btnRematch').addEventListener('click', () => {
+        if (playMode === 'online') {
+          if (!conn || !conn.open) {
+            $('resRematchNote').textContent = '相手との接続が切れています。タイトルへ戻ってください。';
+            return;
+          }
+          rematchRequestedByMe = true;
+          $('btnRematch').disabled = true;
+          conn.send({ type: 'REMATCH' });
+          if (rematchRequestedByOpp) {
+            startMatch();
+          } else {
+            $('resRematchNote').textContent = '相手の再戦待ちです…';
+          }
+        } else {
+          startMatch();
+        }
+      });
+
+      // プレイヤー操作アクション
+      function actMove(dx) {
+        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (playerBoard.move(dx)) { SFX.move(); renderMainBoard($('canvasPlayer'), playerBoard); }
+      }
+      function actSoftDrop() {
+        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (playerBoard.softDrop()) { updateHud(); renderMainBoard($('canvasPlayer'), playerBoard); }
+      }
+      function actHardDrop() {
+        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        const res = playerBoard.hardDrop();
+        handlePlayerLockResult(res);
+        renderMainBoard($('canvasPlayer'), playerBoard);
+        updateHud();
+      }
+      function actRotate(dir) {
+        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (playerBoard.rotate(dir)) { SFX.rotate(); renderMainBoard($('canvasPlayer'), playerBoard); }
+      }
+      function actHold() {
+        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (playerBoard.hold()) { SFX.hold(); renderHoldAndNext(playerBoard); renderMainBoard($('canvasPlayer'), playerBoard); }
+      }
+
+      // 長押しリピート対応タッチボタン
+      function bindRepeatButton(id, fn, intervalMs = 85) {
+        const el = $(id);
+        let timer = null;
+        const start = (e) => {
+          e.preventDefault();
+          fn();
+          clearInterval(timer);
+          timer = setInterval(fn, intervalMs);
+        };
+        const stop = () => { clearInterval(timer); timer = null; };
+        el.addEventListener('pointerdown', start);
+        el.addEventListener('pointerup', stop);
+        el.addEventListener('pointerleave', stop);
+        el.addEventListener('pointercancel', stop);
+      }
+
+      bindRepeatButton('ctrlLeft', () => actMove(-1), 85);
+      bindRepeatButton('ctrlRight', () => actMove(1), 85);
+      bindRepeatButton('ctrlDown', actSoftDrop, 60);
+
+      $('ctrlRotCW').addEventListener('click', () => actRotate(1));
+      $('ctrlRotCCW').addEventListener('click', () => actRotate(-1));
+      $('ctrlHardDrop').addEventListener('click', actHardDrop);
+      $('ctrlHold').addEventListener('click', actHold);
+
+      // キーボード操作
+      window.addEventListener('keydown', (e) => {
+        if (!gameRunning) return;
+        if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+          if (playMode !== 'online' && !playerBoard.isQuizzing) {
+            isPaused = !isPaused;
+            $('modalPause').classList.toggle('hidden', !isPaused);
+            if (!isPaused) lastFrameTs = performance.now();
+          }
+          return;
+        }
+        if (isPaused || playerBoard.isQuizzing) return;
+        switch (e.key) {
+          case 'ArrowLeft': e.preventDefault(); actMove(-1); break;
+          case 'ArrowRight': e.preventDefault(); actMove(1); break;
+          case 'ArrowDown': e.preventDefault(); actSoftDrop(); break;
+          case 'ArrowUp':
+          case 'x':
+          case 'X': e.preventDefault(); actRotate(1); break;
+          case 'z':
+          case 'Z': e.preventDefault(); actRotate(-1); break;
+          case ' ': e.preventDefault(); actHardDrop(); break;
+          case 'c':
+          case 'C':
+          case 'Shift': e.preventDefault(); actHold(); break;
+        }
+      });
+
+      window.addEventListener('resize', resizeMainCanvas);
+
+      // 初期化：URLに ?room= があればゲスト準備画面を開く
+      window.addEventListener('load', () => {
+        updateTitleUI();
+        const params = new URLSearchParams(window.location.search);
+        const roomParam = params.get('room');
+        if (roomParam) {
+          playMode = 'online';
+          updateTitleUI();
+          $('inputRoomCode').value = roomParam.toUpperCase();
+          openGuestSetup(roomParam);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
