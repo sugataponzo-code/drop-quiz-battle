@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ラインバトル！ブロック＆クイズ</title>
+  <title>5教科バトル！ドロップ＆クイズ‐Type T</title>
   <style>
 *,::before,::after{box-sizing:border-box;border:0 solid #e5e7eb}
 html{line-height:1.5;-webkit-text-size-adjust:100%;tab-size:4}
@@ -341,7 +341,6 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
     main { min-height: 0; }
     header > div:first-child > span { flex-shrink: 0; }
     header > div:first-child { gap: 0 !important; }
-    header h1 { margin-left: 6px; }
     header > div:last-child { gap: 0 !important; }
     header button + button { margin-left: 5px; }
     #quizChoices button { gap: 0; }
@@ -353,19 +352,16 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
     #speedSelector { grid-template-columns: 1.18fr 1fr 1fr; }
     #speedSelector button { white-space: nowrap; }
     @media(max-width: 639px) {
-      .hide-on-mobile { display: none; }
       #oppNameLabel { font-size: 9px; }
       header button { padding-inline: 8px !important; }
     }
     @media(max-width: 410px) {
-      header h1 { font-size: 12px !important; }
       #timeSelector button, #speedSelector button { white-space: nowrap; }
     }
     @media(max-width: 374px) {
       #screenTitle h2 { font-size: 16px; }
       #timeSelector button, #speedSelector button { font-size: 10px; }
       #timeSelector, #speedSelector { gap: 2px; grid-template-columns: 1.3fr 1fr 1fr; }
-      #titleSuffix { display: none; }
       #screenTitle .grid.grid-cols-2 > div { padding: 7px; }
       #screenTitle .grid.grid-cols-2:not(#genreSelector) { grid-template-columns: .94fr 1.06fr; }
       header button { font-size: 10px !important; padding-inline: 6px !important; }
@@ -433,15 +429,44 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
     .board-frame {
       box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.28), 0 14px 36px rgba(2, 6, 23, 0.65);
     }
+    /* スマホでは2行に分けて作品名と種別を常に表示 */
+    header .game-brand { flex: 0 0 auto; gap: 0; }
+    header .game-brand h1 {
+      margin: 0 0 0 7px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -.022em;
+      line-height: 1.22;
+      white-space: nowrap;
+    }
+    .game-edition { color: #e9b9ff; font-weight: 800; letter-spacing: 0; }
+    @media (max-width: 559px) {
+      header .game-brand h1 { font-size: 12px; }
+      .game-series { display: block; }
+      header > div:last-child { gap: 0; }
+      header button + button { margin-left: 4px; }
+      header button { padding-left: 7px !important; padding-right: 7px !important; }
+    }
+    @media (max-width: 389px) {
+      header { padding-left: 6px !important; padding-right: 6px !important; }
+      header button { padding-left: 5px !important; padding-right: 5px !important; font-size: 11px !important; }
+      header .game-brand h1 { margin-left: 5px; }
+      header .game-brand > span { width: 23px; height: 25px; }
+    }
+    @media (max-width: 365px) {
+      header .game-brand > span { display: none; }
+      header .game-brand h1 { font-size: 11px; margin-left: 0; }
+      header button { padding-left: 4px !important; padding-right: 4px !important; font-size: 10px !important; }
+    }
   </style>
 </head>
 <body class="flex flex-col h-full w-full bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950">
 
   <!-- ヘッダー -->
   <header class="flex items-center justify-between px-3 py-1.5 bg-slate-900/95 border-b border-slate-800 shrink-0 z-20">
-    <div class="flex items-center gap-2 min-w-0">
-      <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-br from-fuchsia-500 via-indigo-500 to-cyan-400 text-white font-black text-sm shadow">B</span>
-      <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">ラインバトル！<span id="titleSuffix">ブロック＆クイズ</span></h1>
+    <div class="game-brand flex items-center gap-2 min-w-0">
+      <span aria-hidden="true" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-br from-fuchsia-500 via-indigo-500 to-cyan-400 text-white font-black text-sm shadow">T</span>
+      <h1 aria-label="5教科バトル！ドロップ＆クイズ‐Type T"><span class="game-series">5教科バトル！</span>ドロップ＆クイズ<span class="game-edition">‐Type T</span></h1>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
       <button id="btnRules" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
@@ -1551,7 +1576,6 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
       const $ = (id) => document.getElementById(id);
 
       function showScreen(screenId) {
-        $('titleSuffix').classList.toggle('hide-on-mobile', screenId === 'screenGame');
         ['screenTitle', 'screenHostWait', 'screenGuestSetup', 'screenGame'].forEach(id => {
           $(id).classList.toggle('hidden', id !== screenId);
         });
