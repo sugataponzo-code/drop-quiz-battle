@@ -488,11 +488,11 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
     <section id="screenTitle" class="w-full max-w-md glass-panel rounded-2xl p-4 sm:p-5 shadow-2xl animate-pop overflow-y-auto max-h-full">
       <div class="text-center mb-3">
         <h2 class="text-xl sm:text-2xl font-extrabold bg-gradient-to-r from-fuchsia-300 via-white to-cyan-300 bg-clip-text text-transparent">
-          揃えて、解いて、せり上げろ！
+          <span style="color:#a8e6cf">グミをそろえて</span>　連鎖でクイズ！
         </h2>
         <p class="text-xs text-slate-300 mt-1">
           ラインを消すと<span class="text-amber-300 font-bold">4択クイズ</span>が出題！　全2,700問
-        </p>
+        </p><div style="font-size:12px;color:#b9cce6;line-height:1.7;margin:7px auto">あと1マスの段は金色に光ります。消すとグミが落ちて連鎖！<br>3問正解で ★ を1個獲得。光る穴がなければ自由に1粒落とせます。</div>
       </div>
 
       <!-- モード切り替えタブ -->
@@ -588,7 +588,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
       <div id="localStartBox">
         <button id="btnStartLocal" type="button" class="btn-touch w-full py-3 rounded-xl font-extrabold text-sm bg-gradient-to-r from-indigo-500 via-fuchsia-500 to-cyan-500 hover:brightness-110 text-white shadow-lg">
           ゲームスタート！
-        </button>
+        </button><button id="gumPractice" type="button" style="width:100%;margin-top:8px;border-radius:12px;border:1px solid #80d8c4;background:#163244;color:#bcffea;padding:10px;font-size:13px;font-weight:800">★ お助けで2連鎖を試す（練習）</button>
       </div>
 
       <!-- オンライン対戦パネル -->
@@ -696,12 +696,19 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
       <div id="arenaContainer" class="relative flex-1 w-full flex items-center justify-center gap-2 sm:gap-4 min-h-0 overflow-hidden">
 
         <!-- 左カラム：HOLD + 予告ライン + 戦績 -->
-        <div class="flex flex-col gap-1.5 w-16 sm:w-24 shrink-0">
+<style>
+#gumHelp{border-radius:14px;border:1px solid #ffe5a7;background:linear-gradient(#fff6cb,#ffc988);color:#482434;font-size:12px;font-weight:800;padding:6px 0;line-height:1.35;box-shadow:inset 0 -3px #e6a56e}
+#gumHelp:disabled{color:#c7cce4;background:#212941;border-color:#43506c;box-shadow:none}
+#gumHelp small{display:block;font-size:10px}
+#gumHelp b{display:block;font-size:16px}
+#canvasOpponent{height:auto;aspect-ratio:9/20}
+#playerBoardWrap{border:1px solid #8faace66;box-shadow:0 0 24px #93a3ff26}
+</style>        <div class="flex flex-col gap-1.5 w-16 sm:w-24 shrink-0">
           <div class="p-1.5 rounded-xl bg-slate-900/85 border border-slate-800 text-center">
             <div class="text-[10px] font-bold text-slate-400 mb-1">HOLD</div>
             <canvas id="canvasHold" width="72" height="54" class="mx-auto block w-12 h-9 sm:w-16 sm:h-12"></canvas>
           </div>
-          <div id="pendingBox" class="p-1.5 rounded-xl bg-slate-900/85 border border-slate-800 text-center">
+<button id="gumHelp" type="button" disabled>お助け<b id="stars">☆☆</b><small id="progress">あと3問</small></button>          <div id="pendingBox" class="p-1.5 rounded-xl bg-slate-900/85 border border-slate-800 text-center">
             <div class="text-[10px] font-bold text-rose-300">予告</div>
             <div id="hudPending" class="text-base sm:text-lg font-black font-mono text-rose-400 leading-tight">0</div>
           </div>
@@ -730,7 +737,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           <div id="opponentPanel" class="hidden p-1.5 rounded-xl bg-slate-900/85 border border-slate-800 text-center flex flex-col items-center">
             <div id="oppNameLabel" class="text-[10px] font-bold text-fuchsia-300 truncate w-full mb-0.5">相手</div>
             <div id="oppScoreLabel" class="text-[10px] font-mono text-amber-300 mb-1">0点</div>
-            <canvas id="canvasOpponent" width="80" height="160" class="rounded border border-slate-700 bg-slate-950 w-16 h-32 sm:w-20 sm:h-40"></canvas>
+            <canvas id="canvasOpponent" width="72" height="160" class="rounded border border-slate-700 bg-slate-950 w-16 h-32 sm:w-20 sm:h-40"></canvas>
             <div id="oppQuizBadge" class="hidden mt-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[9px] font-bold text-amber-200">クイズ回答中…</div>
           </div>
         </div>
@@ -765,7 +772,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           </button>
         </div>
         <div class="hidden sm:block text-center text-[10px] text-slate-500 mt-1">
-          キー操作：←→移動 / ↓ソフトドロップ / Spaceハードドロップ / ↑・X右回転 / Z左回転 / C・Shiftホールド
+          キー操作：←→移動 / ↓ソフトドロップ / Spaceハードドロップ / ↑・X右回転 / Z左回転 / C・Shiftホールド / H お助け
         </div>
       </div>
 
@@ -849,12 +856,14 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           <button id="btnCloseRules" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">閉じる</button>
         </div>
         <ul class="space-y-2 text-xs text-slate-200 leading-relaxed list-disc pl-4">
-          <li><strong>基本操作</strong>：7種類のブロックを移動・回転させて横1列（10マス）を揃えて消します。<strong>ホールド</strong>（一時保管）、<strong>ハードドロップ</strong>（一気に落下）、<strong>ゴースト</strong>（落下位置の枠）が使えます。</li>
+<li><strong>光る穴と連鎖</strong>　あと1マスでそろう段は金色に光ります。消去後はグミが1粒ずつ真下に落ち、次の段がそろうと連鎖！ まとめて1問出題します。</li>
+<li><strong>★ お助け（Hキー）</strong>　累計3問正解で1個、最大2個。最下段に近い光る穴を自動で埋めます。光る穴がないときは操作中のグミをNEXTの先頭に戻し、1粒を自由に落とせます。</li>
+          <li><strong>基本操作</strong>：8種類のグミを移動・回転させて横1列（9マス）を揃えて消します。<strong>ホールド</strong>（一時保管）、<strong>ハードドロップ</strong>（一気に落下）、<strong>ゴースト</strong>（落下位置の枠）が使えます。</li>
           <li><strong>クイズ攻撃</strong>：1ライン以上消すたびに選んだジャンルの4択クイズが1問出題されます（制限10秒）。回答中は自分の盤面だけ停止します。</li>
           <li><strong>5教科ミックス</strong>では、国語・算数／数学・理科・社会・英語から自動で出題します。小1から選んだ学年までが範囲です。たとえば「中2まで」なら、中2を中心に小1〜中2の800問から出題します。</li>
-          <li><strong>相殺と送信</strong>：正解すると同時消し数（1行=1 / 2行=2 / 3行=4 / 4行=6＋コンボ）に応じた威力で、まず自分の予告ラインを相殺し、余りを相手へせり上がりブロックとして送ります。</li>
+          <li><strong>相殺と送信</strong>：正解すると連鎖を含む合計消去数（1行=1 / 2行=2 / 3行=4 / 4行以上=6＋コンボ）に応じた威力で、まず自分の予告ラインを相殺し、余りを相手へせり上がりブロックとして送ります。</li>
           <li><strong>試合時間と勝敗</strong>：無制限・1分・3分から選択可能。残り15秒以下で赤点滅します。時間切れ時にクイズ回答中なら結果を待ってから、スコア → 送信ライン数の順で勝敗を決めます（完全同点は引き分け）。</li>
-          <li><strong>オンライン対戦</strong>：ホストがジャンルとルールを決め、参加者はQRコードか合言葉で入室します。5教科ミックスは学年、ほかのジャンルは難易度をそれぞれ選べます。参加者が「準備完了」を押すと試合が始まります。</li>
+          <li><strong>オンライン対戦</strong>：同じ9列版同士で遊べます。ホストがジャンルとルールを決め、参加者はQRコードか合言葉で入室します。5教科ミックスは学年、ほかのジャンルは難易度をそれぞれ選べます。参加者が「準備完了」を押すと試合が始まります。</li>
         </ul>
       </div>
     </div>
@@ -1025,34 +1034,62 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
       };
 
       // ============================================================
-      // 3. 7種オリジナルブロック定義 & 盤面エンジン
+      // 3. 8種オリジナルブロック定義 & 盤面エンジン
       // ============================================================
-      const COLS = 10;
+const COLS=9;
       const VISIBLE_ROWS = 20;
       const HIDDEN_ROWS = 2;
       const TOTAL_ROWS = VISIBLE_ROWS + HIDDEN_ROWS;
 
-      const PIECE_TYPES = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
-      const PIECE_COLORS = {
-        I: { fill: '#22d3ee', light: '#a5f3fc', dark: '#0891b2' },
-        O: { fill: '#facc15', light: '#fef08a', dark: '#ca8a04' },
-        T: { fill: '#c084fc', light: '#e9d5ff', dark: '#7e22ce' },
-        S: { fill: '#34d399', light: '#a7f3d0', dark: '#059669' },
-        Z: { fill: '#fb7185', light: '#fecdd3', dark: '#be123c' },
-        J: { fill: '#60a5fa', light: '#bfdbfe', dark: '#1d4ed8' },
-        L: { fill: '#fb923c', light: '#fed7aa', dark: '#c2410c' },
-        G: { fill: '#64748b', light: '#94a3b8', dark: '#334155' } // おじゃまライン
-      };
+const PIECE_TYPES = [...'ADDDTTTTLLLOOOIIWWSS'];
+const BASE_SHAPES = {
+ A:[[1]],D:[[1,1],[0,0]],T:[[0,0,0],[1,1,1],[0,0,0]],
+ L:[[1,0],[1,1]],O:[[1,1],[1,1]],I:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+ W:[[1,1,1],[1,1,1],[0,0,0]],S:[[1,1,0],[1,1,1],[0,0,0]]
+};
+const PIECE_COLORS = Object.fromEntries(Object.entries({
+ A:['#ffb3c6','#e877a0'],D:['#a8d8ff','#679fdd'],T:['#a8e6cf','#55bcac'],L:['#fff0a6','#eac260'],
+ O:['#d5c1ff','#a58ae3'],I:['#ffcba4','#ec926e'],W:['#ffbadd','#de81bb'],S:['#9ce9f4','#5bb6ce'],G:['#8193ad','#485974']
+}).map(([k,[fill,dark]])=>[k,{fill,dark,light:fill}]));
+function collapse(grid){
+ const waves=[];
+ while(true){
+  const rows=[];
+  grid.forEach((row,r)=>{if(row.every(Boolean))rows.push(r)});
+  if(!rows.length)break;
+  const moves=[];
+  for(let c=0;c<COLS;c++){
+   let to=TOTAL_ROWS-1;
+   for(let r=to;r>=0;r--){
+    const t=grid[r][c];grid[r][c]=null;
+    if(!t||rows.includes(r))continue;
+    moves.push({r,c,t,to});grid[to--][c]=t;
+   }
+  }
+  waves.push({rows,moves});
+ }
+ return waves;
+}
 
-      const BASE_SHAPES = {
-        I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
-        O: [[1,1],[1,1]],
-        T: [[0,1,0],[1,1,1],[0,0,0]],
-        S: [[0,1,1],[1,1,0],[0,0,0]],
-        Z: [[1,1,0],[0,1,1],[0,0,0]],
-        J: [[1,0,0],[1,1,1],[0,0,0]],
-        L: [[0,0,1],[1,1,1],[0,0,0]]
-      };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
       function rotateMatrixCW(mat) {
         const N = mat.length;
@@ -1101,7 +1138,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           this.combo = 0;
           this.pendingGarbage = 0;
           this.sentGarbage = 0;
-          this.quizCorrect = 0;
+          this.quizCorrect = 0;this.stars=0;this.fx=null;this.chain=0;
           this.quizTotal = 0;
           this.dropTimer = 0;
           this.lockTimer = 0;
@@ -1133,7 +1170,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           if (!forcedType) this.queue.push(this.drawFromBag());
           const matrix = BASE_SHAPES[type].map(row => row.slice());
           const x = Math.floor((COLS - matrix[0].length) / 2);
-          const y = type === 'I' ? 0 : 1;
+          const y = HIDDEN_ROWS - matrix.findIndex(row=>row.some(Boolean));
           this.active = { type, matrix, x, y };
           this.dropTimer = 0;
           this.lockTimer = 0;
@@ -1257,25 +1294,50 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           }
           this.active = null;
 
-          // 揃ったラインを消去
-          let cleared = 0;
-          for (let r = TOTAL_ROWS - 1; r >= 0; r--) {
-            if (this.grid[r].every(cell => cell !== null)) {
-              this.grid.splice(r, 1);
-              this.grid.unshift(Array(COLS).fill(null));
-              cleared++;
-              r++;
-            }
+          return this.settle(false);
+        }
+        help(){
+          if(!this.stars||this.isQuizzing||this.isGameOver||!this.active)return;
+          const {matrix,x,y}=this.active;
+          for(let r=TOTAL_ROWS-1;r>=HIDDEN_ROWS;r--){
+            const row=this.grid[r],c=row.indexOf(null);
+            if(c<0||row.filter(Boolean).length!==COLS-1)continue;
+            if(matrix[r-y]?.[c-x])return;
+            const next=this.grid.map(row=>row.slice());
+            next[r][c]='A';
+            const old=this.grid;this.grid=next;
+            const waves=collapse(next);
+            if(this.collides(matrix,x,y)){this.grid=old;return;}
+            this.stars--;
+            return this.settle(true,waves);
           }
+          if(this.collides([[1]],4,HIDDEN_ROWS))return;
+          this.stars--;
+          this.bag.push(this.queue.pop());this.queue.unshift(this.active.type);
+          this.spawnPiece('A');this.holdUsed=true;
+          return {single:true};
+        }
+        settle(help,waves=collapse(this.grid)){
+          this.chain=waves.length;
+          const cleared=waves.reduce((n,w)=>n+w.rows.length,0);
+
+
+
+
+
+
+
+
+
 
           if (cleared > 0) {
             this.lines += cleared;
             this.combo += 1;
-            const linePts = [0, 100, 300, 500, 800][cleared] || 800;
+const linePts=waves.reduce((sum,w,i)=>sum+([0,100,300,500,800][w.rows.length]||800)+100*i,0);
             this.score += linePts + (this.combo > 1 ? (this.combo - 1) * 50 : 0);
             const power = calcAttackPower(cleared, this.combo);
-            this.spawnPiece();
-            return { linesCleared: cleared, power };
+if(!help)this.spawnPiece();
+return {linesCleared:cleared,power,waves};
           } else {
             this.combo = 0;
             // ライン消去がなかった着地時に予告おじゃまラインをせり上げる
@@ -1324,7 +1386,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         }
 
         serializeCompact() {
-          // 相手表示用に20行×10列を文字列化
+          // 相手表示用に20行×9列を文字列化
           const rows = [];
           const copy = this.grid.map(r => r.slice());
           if (this.active) {
@@ -1362,23 +1424,30 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         const ry = y + pad;
         const rw = size - pad * 2;
         const rh = size - pad * 2;
-        const r = Math.max(2, Math.floor(size * 0.16));
-
-        ctx.fillStyle = col.fill;
-        ctx.beginPath();
-        if (typeof ctx.roundRect === 'function') ctx.roundRect(rx, ry, rw, rh, r);
-        else ctx.rect(rx, ry, rw, rh);
-        ctx.fill();
-
-        // 上左ハイライト
-        ctx.fillStyle = col.light;
-        ctx.fillRect(rx + 2, ry + 2, rw - 4, Math.max(2, size * 0.14));
-
-        // 下右シャドウ
-        ctx.fillStyle = col.dark;
-        ctx.fillRect(rx + 2, ry + rh - Math.max(2, size * 0.14) - 1, rw - 4, Math.max(2, size * 0.14));
-
+        const r=rw*.33;
+        const gel=ctx.createLinearGradient(rx,ry,rx+rw*.18,ry+rh);
+        gel.addColorStop(0,'#ffffff');gel.addColorStop(.18,col.fill);gel.addColorStop(.78,col.fill);gel.addColorStop(1,col.dark);
+        ctx.fillStyle=gel;ctx.beginPath();ctx.roundRect(rx,ry,rw,rh,r);ctx.fill();
+        ctx.strokeStyle=col.dark;ctx.lineWidth=Math.max(.55,size*.045);ctx.stroke();
+        ctx.fillStyle='#ffffffbd';ctx.beginPath();ctx.ellipse(rx+rw*.29,ry+rh*.24,rw*.17,rh*.085,-.42,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#ffffff73';ctx.beginPath();ctx.arc(rx+rw*.78,ry+rh*.7,rw*.07,0,Math.PI*2);ctx.fill();
         ctx.restore();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
       }
 
       function renderMainBoard(canvas, board) {
@@ -1406,9 +1475,28 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           ctx.stroke();
         }
 
-        // 固定ブロック
+if(board.fx){
+ const {waves,elapsed}=board.fx,i=Math.floor(elapsed/420),wave=waves[i];
+ const t=elapsed%420,p=Math.min(1,Math.max(0,(t-145)/235));
+ for(const {c,r,t:type,to} of wave.moves)drawCell(ctx,c*cell,(r-HIDDEN_ROWS+(to-r)*p*p)*cell,cell,type);
+ ctx.save();
+ for(const row of wave.rows){
+  const y=(row-HIDDEN_ROWS)*cell;
+  ctx.globalAlpha=Math.max(0,1-t/200);ctx.fillStyle='#fff6b8';ctx.fillRect(0,y,w,cell);
+  ctx.globalAlpha=1-t/420;ctx.font='bold '+cell*.75+'px sans-serif';ctx.fillStyle='#fffde3';
+  for(let j=0;j<14;j++)ctx.fillText('✦',w*(j+.2)/14,y+cell*(.7-(1+j%4)*t/350));
+ }
+ ctx.restore();return;
+}
         for (let r = HIDDEN_ROWS; r < TOTAL_ROWS; r++) {
-          for (let c = 0; c < COLS; c++) {
+const row=board.grid[r];
+if(row.filter(Boolean).length===COLS-1){
+ const y=(r-HIDDEN_ROWS)*cell,x=row.indexOf(null)*cell;
+ ctx.save();ctx.globalAlpha=.78+.2*Math.sin(performance.now()/280);
+ ctx.shadowColor='#ffdb73';ctx.shadowBlur=8;ctx.fillStyle='#ffd66b45';ctx.fillRect(0,y,w,cell);
+ ctx.strokeStyle='#ffe184';ctx.lineWidth=2;ctx.strokeRect(1,y+1,w-2,cell-2);
+ ctx.fillStyle='#fff1a6';ctx.font='bold '+cell*.78+'px sans-serif';ctx.textAlign='center';ctx.fillText('✦',x+cell/2,y+cell*.8);ctx.restore();
+}          for (let c = 0; c < COLS; c++) {
             const t = board.grid[r][c];
             if (t) drawCell(ctx, c * cell, (r - HIDDEN_ROWS) * cell, cell, t, 1);
           }
@@ -1592,7 +1680,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
 
       function getHighScore(genre) {
         try {
-          return Number(localStorage.getItem(`bqb_hs_${genre}`) || 0);
+          return Number(localStorage.getItem(`bqb_gum1_hs_${genre}`) || 0);
         } catch (_) {
           return 0;
         }
@@ -1601,7 +1689,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
       function saveHighScore(genre, score) {
         try {
           const prev = getHighScore(genre);
-          if (score > prev) localStorage.setItem(`bqb_hs_${genre}`, String(score));
+          if (score > prev) localStorage.setItem(`bqb_gum1_hs_${genre}`, String(score));
         } catch (_) {}
       }
 
@@ -1683,15 +1771,15 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         $('cpuStrengthBox').classList.toggle('hidden', playMode !== 'cpu');
         $('localStartBox').classList.toggle('hidden', playMode === 'online');
         $('onlinePanel').classList.toggle('hidden', playMode !== 'online');
-        $('btnStartLocal').textContent = playMode === 'solo' ? '1人用スタート！' : 'CPU対戦スタート！';
+        $('btnStartLocal').textContent = playMode === 'solo' ? '1人用スタート！' : 'CPU対戦スタート！';$('gumPractice').hidden=playMode!=='solo';
       }
 
       function resizeMainCanvas() {
         const arena = $('arenaContainer');
         if (!arena || $('screenGame').classList.contains('hidden')) return;
-        const availH = Math.max(240, arena.clientHeight - 8);
+        const availH = Math.max(200, arena.clientHeight - 8);
         const availW = Math.max(120, arena.clientWidth - (window.innerWidth < 640 ? 168 : 260));
-        const cell = Math.max(12, Math.floor(Math.min(availH / VISIBLE_ROWS, availW / COLS)));
+        const cell = Math.max(10, Math.floor(Math.min(availH / VISIBLE_ROWS, availW / COLS)));
         const canvas = $('canvasPlayer');
         canvas.width = cell * COLS;
         canvas.height = cell * VISIBLE_ROWS;
@@ -1713,6 +1801,10 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         $('hudScore').textContent = playerBoard.score.toLocaleString();
         $('hudLines').textContent = String(playerBoard.lines);
         $('hudCombo').textContent = String(playerBoard.combo);
+const n=playerBoard.stars;
+$('stars').textContent='★'.repeat(n)+'☆'.repeat(2-n);
+$('progress').textContent=n===2?'満タン':('あと'+(3-playerBoard.quizCorrect%3)+'問');
+$('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
         $('hudPending').textContent = String(playerBoard.pendingGarbage);
 
         const timerEl = $('hudTimer');
@@ -1841,7 +1933,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         $('btnPause').classList.add('hidden');
 
         if (playMode === 'solo') {
-          saveHighScore(selectedGenre, playerBoard.score);
+          if(!playerBoard.practice)saveHighScore(selectedGenre, playerBoard.score);
           $('resEmoji').textContent = outcome === 'solo_timeup' ? '⏱️' : '🧩';
           $('resTitle').textContent = outcome === 'solo_timeup' ? 'TIME UP!' : 'GAME OVER';
           $('resTitle').className = 'text-2xl font-extrabold text-cyan-300 mb-1';
@@ -1913,7 +2005,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         $('quizPowerTag').textContent = playMode === 'solo'
           ? `✨ ${linesCleared}ラインボーナス`
           : `⚡ 攻撃威力 ${power}段`;
-        $('quizQuestion').textContent = qObj.q;
+if(playerBoard.chain>1)$('quizPowerTag').textContent=playerBoard.chain+'連鎖！ '+$('quizPowerTag').textContent;        $('quizQuestion').textContent = qObj.q;
 
         const choicesBox = $('quizChoices');
         choicesBox.innerHTML = '';
@@ -1971,7 +2063,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         fb.classList.remove('hidden');
 
         if (isCorrect) {
-          playerBoard.quizCorrect += 1;
+          playerBoard.quizCorrect += 1;const gotStar=playerBoard.quizCorrect%3===0&&playerBoard.stars<2;if(gotStar)playerBoard.stars++;
           SFX.correct();
           const bonusPts = linesCleared * 150 + power * 40;
           playerBoard.score += bonusPts;
@@ -2001,7 +2093,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           }
 
           fb.className = 'mt-3 p-2.5 rounded-xl text-xs leading-relaxed border bg-emerald-950/70 border-emerald-500/60 text-emerald-100';
-          fb.textContent = actionMsg;
+          fb.textContent = actionMsg+(gotStar?'　★ お助けを獲得！':'');
         } else {
           SFX.wrong();
           const prefix = chosenIdx === -1 ? '⏱️ 時間切れ…' : '❌ 不正解…';
@@ -2099,7 +2191,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
             testMat = rotateMatrixCW(testMat);
           }
 
-          for (let i = 0; i < bestRot; i++) cpuBoard.rotate(1);
+for(let i=0;i<bestRot;i++)cpuBoard.active.matrix=rotateMatrixCW(cpuBoard.active.matrix);
           cpuBoard.active.x = bestX;
           const res = cpuBoard.hardDrop();
           if (res && res.linesCleared > 0) {
@@ -2121,7 +2213,9 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         renderHoldAndNext(playerBoard);
         if (res.linesCleared > 0) {
           SFX.clear(res.linesCleared);
-          triggerPlayerQuiz(res.linesCleared, res.power);
+playerBoard.isQuizzing=true;
+playerBoard.fx={...res,elapsed:0};
+          if(playMode==='online') sendOnlineState();
         } else {
           SFX.drop();
         }
@@ -2148,7 +2242,13 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
             }
           }
 
-          if (gameRunning && !timeUpPending) {
+if(gameRunning&&playerBoard.fx){
+ const fx=playerBoard.fx,prev=Math.floor(fx.elapsed/420);fx.elapsed+=dt;
+ const i=Math.floor(fx.elapsed/420);
+ if(i>=fx.waves.length){
+  playerBoard.fx=null;playerBoard.isQuizzing=false;triggerPlayerQuiz(fx.linesCleared,fx.power);
+ }else if(prev!==i){SFX.clear(fx.waves[i].rows.length);showToast((i+1)+'連鎖！');}
+}          if (gameRunning && !timeUpPending) {
             const pRes = playerBoard.update(dt);
             if (pRes) handlePlayerLockResult(pRes);
 
@@ -2205,7 +2305,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         opponentGrade = null;
         opponentDifficulty = null;
         currentRoomCode = generateRoomCode();
-        const peerId = `bqb-room-${currentRoomCode}`;
+        const peerId = `bqb-gum1-room-${currentRoomCode}`;
 
         $('displayRoomCode').textContent = currentRoomCode;
         const gMeta = GENRE_META[selectedGenre];
@@ -2286,7 +2386,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         peer = guestPeer;
         guestPeer.on('open', () => {
           if (peer !== guestPeer || conn) return;
-          conn = guestPeer.connect(`bqb-room-${code}`, { reliable: true });
+          conn = guestPeer.connect(`bqb-gum1-room-${code}`, { reliable: true });
           setupOnlineConnection();
         });
         guestPeer.on('error', (err) => {
@@ -2471,6 +2571,16 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
       });
 
       $('btnStartLocal').addEventListener('click', startMatch);
+$('gumPractice').onclick=()=>{
+ if(playMode!=='solo')return;
+ startMatch();
+ const b=playerBoard;
+ b.practice=true;b.stars=1;
+ b.grid[21]=[...'ADDLWTOSD'];b.grid[21][4]=null;
+ b.grid[20]=[...'DDTTLLWWS'];b.grid[20][6]=null;b.grid[19][6]='A';
+ updateHud();renderMainBoard($('canvasPlayer'),b);
+ showToast('左の「お助け」を押そう！');
+};
       $('btnCreateRoom').addEventListener('click', createOnlineRoom);
       $('btnJoinRoom').addEventListener('click', () => openGuestSetup());
 
@@ -2552,7 +2662,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
       $('btnCloseRules').addEventListener('click', () => $('modalRules').classList.add('hidden'));
 
       $('btnPause').addEventListener('click', () => {
-        if (!gameRunning || playMode === 'online') return;
+        if (!gameRunning || playMode === 'online' || playerBoard.isQuizzing) return;
         isPaused = true;
         $('modalPause').classList.remove('hidden');
       });
@@ -2603,27 +2713,29 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
 
       // プレイヤー操作アクション
       function actMove(dx) {
-        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
         if (playerBoard.move(dx)) { SFX.move(); renderMainBoard($('canvasPlayer'), playerBoard); }
       }
       function actSoftDrop() {
-        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
         if (playerBoard.softDrop()) { updateHud(); renderMainBoard($('canvasPlayer'), playerBoard); }
       }
       function actHardDrop() {
-        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
         const res = playerBoard.hardDrop();
         handlePlayerLockResult(res);
         renderMainBoard($('canvasPlayer'), playerBoard);
         updateHud();
       }
       function actRotate(dir) {
-        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
         if (playerBoard.rotate(dir)) { SFX.rotate(); renderMainBoard($('canvasPlayer'), playerBoard); }
       }
       function actHold() {
-        if (!gameRunning || isPaused || !playerBoard || playerBoard.isQuizzing) return;
-        if (playerBoard.hold()) { SFX.hold(); renderHoldAndNext(playerBoard); renderMainBoard($('canvasPlayer'), playerBoard); }
+        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (playerBoard.hold()) {
+          if(playerBoard.isGameOver){handlePlayerLockResult({linesCleared:0});return;}
+          SFX.hold(); renderHoldAndNext(playerBoard); renderMainBoard($('canvasPlayer'), playerBoard); }
       }
 
       // 長押しリピート対応タッチボタン
@@ -2651,6 +2763,14 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
       $('ctrlRotCCW').addEventListener('click', () => actRotate(-1));
       $('ctrlHardDrop').addEventListener('click', actHardDrop);
       $('ctrlHold').addEventListener('click', actHold);
+function useStar(){
+ if(!gameRunning||isPaused||timeUpPending||playerBoard.isQuizzing||!playerBoard.stars)return;
+ const res=playerBoard.help();
+ if(!res){showToast('グミを動かしてから使おう');return}
+ if(res.single){renderHoldAndNext(playerBoard);showToast('★ 1粒を好きな場所へ');}
+ else handlePlayerLockResult(res);updateHud();
+}
+$('gumHelp').addEventListener('click',useStar);
 
       // キーボード操作
       window.addEventListener('keydown', (e) => {
@@ -2663,9 +2783,10 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           }
           return;
         }
-        if (isPaused || playerBoard.isQuizzing) return;
+        if (isPaused || timeUpPending || playerBoard.isQuizzing) return;
         switch (e.key) {
           case 'ArrowLeft': e.preventDefault(); actMove(-1); break;
+ case 'h':case 'H':if(!e.repeat)useStar();break;
           case 'ArrowRight': e.preventDefault(); actMove(1); break;
           case 'ArrowDown': e.preventDefault(); actSoftDrop(); break;
           case 'ArrowUp':
