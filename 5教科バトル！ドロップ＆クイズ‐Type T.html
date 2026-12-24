@@ -608,7 +608,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
           <div class="flex-1 h-px bg-slate-700"></div>
         </div>
         <div class="flex gap-1.5">
-          <input id="inputRoomCode" type="text" maxlength="10" placeholder="合言葉（例：ABC123）" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono uppercase tracking-wider text-white focus:outline-none focus:border-cyan-400" />
+          <input id="inputRoomCode" type="text" maxlength="6" placeholder="6文字の合言葉" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono uppercase tracking-wider text-white focus:outline-none focus:border-cyan-400" />
           <button id="btnJoinRoom" type="button" class="btn-touch px-4 py-2 rounded-xl font-bold text-xs bg-indigo-600 hover:bg-indigo-500 text-white">
             参加する
           </button>
@@ -1653,6 +1653,27 @@ if(row.filter(Boolean).length===COLS-1){
       let isPaused = false;
       let remainingSec = 0;
       let timeUpPending = false;
+      let supportsFinalState = false;
+      let receivedFinalState = false;
+      let timeUpStartedAt = 0;
+
+      function beginTimeUp() {
+        if (timeUpPending || !gameRunning) return;
+        remainingSec = 0;
+        timeUpPending = true;
+        timeUpStartedAt = performance.now();
+        updateHud();
+        if (playMode === 'online' && conn?.open) {
+          if (isHost && supportsFinalState) conn.send({ type: 'TIMEUP' });
+          sendOnlineState();
+        }
+      }
+
+      function waitingForFinalState(quizInProgress) {
+        // 通信が止まった場合も、最後に受け取った状態で判定できるようにする。
+        return (supportsFinalState ? !receivedFinalState : quizInProgress) &&
+          performance.now() - timeUpStartedAt < 15000;
+      }
       let lastFrameTs = 0;
       let rafId = null;
       let cpuThinkTimer = 0;
@@ -1851,6 +1872,7 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
 
         remainingSec = selectedTimeLimit;
         timeUpPending = false;
+        receivedFinalState = false;
         isPaused = false;
         gameRunning = true;
         cpuThinkTimer = 0;
@@ -1906,7 +1928,7 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
         }
         if (playMode === 'online') {
           if (!isHost) return; // ホストが両者のクイズ確定を待ってTIMEUP_RESULTを送信
-          if (remoteState && remoteState.isQuizzing) return;
+          if (waitingForFinalState(remoteState?.isQuizzing)) return;
           const oppScore = remoteState ? remoteState.score : 0;
           const oppSent = remoteState ? remoteState.sentGarbage : 0;
           const res = resolveTimeUpWinner(playerBoard.score, oppScore, playerBoard.sentGarbage, oppSent);
@@ -1975,7 +1997,7 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
         $('resQuizAcc').textContent = `${playerBoard.quizCorrect} / ${playerBoard.quizTotal} (${pct}%)`;
         $('resRematchNote').textContent = '';
         $('btnRematch').disabled = false;
-        $('btnRematch').textContent = playMode === 'online' ? '同じ部屋で再戦する' : 'もう一度遊ぶ';
+        $('btnRematch').textContent = playMode === 'online' ? '同じ部屋で再戦する' : playerBoard.practice ? 'もう一度練習する' : 'もう一度遊ぶ';
         $('modalResult').classList.remove('hidden');
       }
 
@@ -2046,7 +2068,8 @@ if(playerBoard.chain>1)$('quizPowerTag').textContent=playerBoard.chain+'連鎖�
       }
 
       function resolvePlayerQuiz(chosenIdx) {
-        if (!activeQuiz || activeQuiz.answered) return;
+        if (!gameRunning || !activeQuiz || activeQuiz.answered) return;
+        if (performance.now() >= quizEndTime) chosenIdx = -1;
         activeQuiz.answered = true;
         clearInterval(quizTickId);
 
@@ -2235,18 +2258,16 @@ playerBoard.fx={...res,elapsed:0};
 
       function gameLoop(ts) {
         if (!gameRunning) return;
-        const dt = Math.min(80, ts - lastFrameTs);
+        const elapsed = Math.max(0, ts - lastFrameTs);
+        const dt = Math.min(80, elapsed);
         lastFrameTs = ts;
 
         if (!isPaused) {
           if (selectedTimeLimit > 0 && !timeUpPending) {
-            remainingSec -= dt / 1000;
-            if (remainingSec <= 0) {
-              remainingSec = 0;
-              timeUpPending = true;
-              checkTimeUpResolution();
-            }
+            remainingSec -= elapsed / 1000;
+            if (remainingSec <= 0) beginTimeUp();
           }
+          if (timeUpPending) checkTimeUpResolution();
 
 if(gameRunning&&playerBoard.fx){
  const fx=playerBoard.fx,prev=Math.floor(fx.elapsed/420);fx.elapsed+=dt;
@@ -2287,6 +2308,7 @@ if(gameRunning&&playerBoard.fx){
       function cleanupPeer() {
         clearInterval(onlineSyncTimer);
         guestConfigured = false;
+        supportsFinalState = false;
         const previousConnection = conn;
         const previousPeer = peer;
         conn = null;
@@ -2335,24 +2357,30 @@ if(gameRunning&&playerBoard.fx){
 
         showScreen('screenHostWait');
 
-        peer = new Peer(peerId);
+        try {
+          peer = new Peer(peerId);
+        } catch (_) {
+          $('hostWaitStatus').textContent = '接続を開始できませんでした。戻ってもう一度お試しください。';
+          return;
+        }
+        const hostPeer = peer;
         peer.on('open', () => {
-          $('hostWaitStatus').textContent = '準備完了！相手の参加を待っています…';
+          if (peer === hostPeer) $('hostWaitStatus').textContent = '準備完了！相手の参加を待っています…';
         });
         peer.on('connection', (incoming) => {
-          if (conn && conn.open) { incoming.close(); return; }
+          if (peer !== hostPeer || conn || gameRunning || !$('modalResult').classList.contains('hidden')) { incoming.close(); return; }
           conn = incoming;
           setupOnlineConnection();
         });
         peer.on('error', (err) => {
-          $('hostWaitStatus').textContent = `接続エラー: ${err.type || err.message}`;
+          if (peer === hostPeer) $('hostWaitStatus').textContent = '接続エラー　' + (err.type || err.message);
         });
       }
 
       function openGuestSetup(codeFromUrl = null) {
-        const code = (codeFromUrl || $('inputRoomCode').value || '').trim().toUpperCase();
-        if (!code) {
-          $('onlineStatusMsg').textContent = '合言葉を入力してください。';
+        const code = (codeFromUrl || $('inputRoomCode').value || '').normalize('NFKC').trim().toUpperCase();
+        if (!/^[A-Z0-9]{6}$/.test(code)) {
+          $('onlineStatusMsg').textContent = '合言葉は英数字6文字で入力してください。';
           return;
         }
         currentRoomCode = code;
@@ -2388,7 +2416,13 @@ if(gameRunning&&playerBoard.fx){
         }
 
         $('guestSetupStatus').textContent = '部屋の設定を確認しています…';
-        const guestPeer = new Peer();
+        let guestPeer;
+        try {
+          guestPeer = new Peer();
+        } catch (_) {
+          $('guestSetupStatus').textContent = '接続を開始できませんでした。戻ってもう一度お試しください。';
+          return;
+        }
         peer = guestPeer;
         guestPeer.on('open', () => {
           if (peer !== guestPeer || conn) return;
@@ -2456,6 +2490,7 @@ if(gameRunning&&playerBoard.fx){
                 channel.close();
                 return;
               }
+              supportsFinalState = msg.syncFinal === true;
               opponentDifficulty = msg.difficulty || null;
               opponentGrade = msg.grade || null;
               playMode = 'online';
@@ -2463,6 +2498,8 @@ if(gameRunning&&playerBoard.fx){
               startMatch();
               break;
             case 'STATE':
+              if (!gameRunning || !msg.state) return;
+              if (isHost && msg.final === true) receivedFinalState = true;
               remoteState = msg.state;
               renderOpponentMini(remoteState);
               updateHud();
@@ -2484,22 +2521,22 @@ if(gameRunning&&playerBoard.fx){
               }
               finishGame('win', '相手のブロックが積み上がりました！あなたの勝利です！');
               break;
+            case 'TIMEUP':
+              if (gameRunning && !isHost && selectedTimeLimit > 0) beginTimeUp();
+              break;
             case 'TIMEUP_RESULT':
+              if (!gameRunning || isHost) return;
               if (remoteState) {
                 remoteState.score = Number(msg.hostScore) || 0;
                 remoteState.sentGarbage = Number(msg.hostSent) || 0;
               }
               {
-                const myOutcome = msg.guestOutcome || 'draw';
-                const reason = myOutcome === 'win'
-                  ? `時間切れ！あなたの勝利（${msg.guestScore.toLocaleString()} vs ${msg.hostScore.toLocaleString()}）`
-                  : myOutcome === 'lose'
-                  ? `時間切れ…相手の勝利（${msg.guestScore.toLocaleString()} vs ${msg.hostScore.toLocaleString()}）`
-                  : 'スコア・送信ライン数ともに同点のため引き分け！';
-                finishGame(myOutcome, reason);
+                const result = resolveTimeUpWinner(msg.guestScore, msg.hostScore, msg.guestSent, msg.hostSent);
+                finishGame(result.outcome, result.reason);
               }
               break;
             case 'REMATCH':
+              if (gameRunning) return;
               rematchRequestedByOpp = true;
               if (rematchRequestedByMe) {
                 startMatch();
@@ -2510,24 +2547,28 @@ if(gameRunning&&playerBoard.fx){
           }
         });
 
-        channel.on('close', () => {
+        function disconnected() {
           if (conn !== channel) return;
           conn = null;
           guestConfigured = false;
-          if (gameRunning) {
-            finishGame('win', '相手の接続が切れました');
+          if (gameRunning) finishGame('win', '相手の接続が切れました');
+          if (!$('modalResult').classList.contains('hidden')) {
+            $('btnRematch').disabled = true;
+            $('resRematchNote').textContent = '相手との接続が切れました。タイトルへ戻ってください。';
           } else if (isHost && !matchStarted) {
-            $('hostWaitStatus').textContent = '接続が切れました。全2,700問版の参加者を待っています…';
-          } else if (!isHost && !matchStarted) {
+            $('hostWaitStatus').textContent = '接続が切れました。次の参加者を待っています…';
+          } else {
             $('guestSetupStatus').textContent = '接続が切れました。戻ってもう一度参加してください。';
             $('btnGuestReady').disabled = true;
           }
-        });
+        }
+        channel.on('close', disconnected);
+        channel.on('error', disconnected);
       }
 
       function sendOnlineState() {
         if (!conn || !conn.open || !playerBoard) return;
-        conn.send({ type: 'STATE', state: playerBoard.serializeCompact() });
+        conn.send({ type: 'STATE', state: playerBoard.serializeCompact(), final: timeUpPending && !playerBoard.isQuizzing });
       }
 
       // ============================================================
@@ -2577,16 +2618,22 @@ if(gameRunning&&playerBoard.fx){
       });
 
       $('btnStartLocal').addEventListener('click', startMatch);
-$('gumPractice').onclick=()=>{
- if(playMode!=='solo')return;
- startMatch();
- const b=playerBoard;
- b.practice=true;b.stars=1;
- b.grid[21]=[...'ADDLWTOSD'];b.grid[21][4]=null;
- b.grid[20]=[...'DDTTLLWWS'];b.grid[20][6]=null;b.grid[19][6]='A';
- updateHud();renderMainBoard($('canvasPlayer'),b);
- showToast('左の「お助け」を押そう！');
-};
+      function startPractice() {
+        if (playMode !== 'solo') return;
+        startMatch();
+        const b = playerBoard;
+        b.practice = true;
+        b.stars = 1;
+        b.grid[21] = [...'ADDLWTOSD'];
+        b.grid[21][4] = null;
+        b.grid[20] = [...'DDTTLLWWS'];
+        b.grid[20][6] = null;
+        b.grid[19][6] = 'A';
+        updateHud();
+        renderMainBoard($('canvasPlayer'), b);
+        showToast('左の「お助け」を押そう！');
+      }
+      $('gumPractice').onclick = startPractice;
       $('btnCreateRoom').addEventListener('click', createOnlineRoom);
       $('btnJoinRoom').addEventListener('click', () => openGuestSetup());
 
@@ -2650,7 +2697,7 @@ $('gumPractice').onclick=()=>{
         guestConfigured = false;
         $('btnGuestReady').disabled = true;
         conn.send({
-          type: 'JOIN_INFO',
+          type: 'JOIN_INFO', syncFinal: true,
           difficulty: selectedDifficulty,
           grade: selectedGenre === 'school' ? selectedGrade : null
         });
@@ -2712,6 +2759,8 @@ $('gumPractice').onclick=()=>{
           } else {
             $('resRematchNote').textContent = '相手の再戦待ちです…';
           }
+        } else if (playerBoard?.practice) {
+          startPractice();
         } else {
           startMatch();
         }
