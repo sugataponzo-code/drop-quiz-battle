@@ -396,6 +396,7 @@
             <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden mb-2.5">
               <div id="quizTimerBar" class="h-full bg-gradient-to-r from-cyan-400 to-amber-400 transition-none" style="width:100%"></div>
             </div>
+            <div id="quizCpuWait" hidden style="margin:-2px 0 6px;color:#99f6e4;font-size:11px;font-weight:700;line-height:1.4">Ⅱ　CPU停止中</div>
             <p id="quizQuestion" class="text-sm sm:text-base font-bold text-white leading-snug mb-3 min-h-[3rem]"></p>
             <div id="quizChoices" class="grid grid-cols-1 gap-2"></div>
             <div id="quizFeedback" class="hidden mt-2.5 text-center text-xs sm:text-sm font-extrabold py-1.5 rounded-lg"></div>
@@ -465,7 +466,7 @@
         <ul class="space-y-2.5 text-xs sm:text-sm text-slate-200 leading-relaxed">
           <li><strong>1. 同色つなぎで消去：</strong>上から落ちる2個1組のブロックを動かし、同じ色を上下左右に指定個数（4個または3個）以上つなげると消えます。</li>
           <li><strong>2. クイズ発動：</strong>ブロックを消すと、その一連の連鎖で一番多く消した色の教科から4択クイズが出題されます（連鎖や同時消しが多いほどロック数アップ！）。</li>
-          <li><strong>3. 正解でロック送信：</strong>10秒以内に正解すると、相手にロックブロックを送れます（不正解・時間切れは不発）。</li>
+          <li><strong>3. 正解でロック送信：</strong>10秒以内に正解すると、相手にロックブロックを送れます（不正解・時間切れは不発）。CPU戦の「やさしい」では、出題から正誤表示が終わるまでCPUも止まります。</li>
           <li><strong>4. スマホ2台同期対戦：</strong>「2人オンライン対戦」から部屋を作るとQRコードと6文字の合言葉が表示されます。もう1台で読み取るか合言葉を入れるとリアルタイム対戦が始まります！</li>
           <li><strong>5. 操作方法：</strong>PCは矢印キー（←→移動 / ↓加速 / ↑・X・Z回転 / Space即落、クイズは1〜4キーも可）、スマホは画面下のボタンで操作します。</li>
         </ul>
@@ -608,6 +609,16 @@
       let dropSpeedSetting = 'normal';
       let activeColorIds = [0, 1, 2, 3, 4];
       let clearThreshold = 4;
+
+      // Fisher–Yates法で重複なく必要な個数だけ選ぶ。
+      function sampleIds(size, count) {
+        const ids = Array.from({length: size}, (_, i) => i);
+        for (let i = 0; i < count; i++) {
+          const j = i + Math.floor(Math.random() * (size - i));
+          [ids[i], ids[j]] = [ids[j], ids[i]];
+        }
+        return ids.slice(0, count);
+      }
 
       class PuzzleBoard {
         constructor(isCpu = false) {
@@ -816,7 +827,7 @@
             for (let c = 0; c < COLS; c++) this.dropOneGarbageInCol(c);
           }
           if (rem > 0) {
-            const cols = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5).slice(0, rem);
+            const cols = sampleIds(COLS, rem);
             for (const c of cols) this.dropOneGarbageInCol(c);
           }
           if (!this.isCpu) sfx.garbageHit();
@@ -902,8 +913,101 @@
       let receivedFinalState = false;
       let timeUpStartedAt = 0;
 
+      // 両者の積み上がりを集め、ホストが一度だけ裁定する。
+      let jointKO = false;
+      let koPending = false;
+      let waitTimeout = null;
+      let waitPanel = null;
+      const RESULT_WAIT_MS = 18000; // ホストの最終得点待ち15秒に通信の猶予を加える
+
+      function clearDecisionWait() {
+        clearTimeout(waitTimeout);
+        waitTimeout = null;
+        waitPanel?.remove();
+        waitPanel = null;
+        koPending = false;
+      }
+
+      function interruptOnline(reason) {
+        if (!gameRunning || gameMode !== 'online') return;
+        cleanupNetwork();
+        finishGame('stop', reason);
+      }
+
+      function waitForDecision() {
+        if (waitTimeout !== null || !gameRunning) return;
+        const panel = document.createElement('div');
+        panel.id = 'decisionWait';
+        panel.setAttribute('role', 'status');
+        panel.style.cssText = 'position:fixed;z-index:55;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#0f2037;color:#fff;border:1px solid #5798a9;border-radius:14px;width:min(92vw,320px);text-align:center;padding:12px;font-size:14px;font-weight:700;box-shadow:0 6px 24px #02061766';
+        panel.textContent = '対戦結果を確認中…（最大18秒）';
+        const leave = document.createElement('button');
+        leave.type = 'button';
+        leave.textContent = '勝敗をつけずに中断';
+        leave.style.cssText = 'display:block;margin:9px auto 0;padding:9px 15px;background:#334967;color:white;border-radius:9px;font-size:13px';
+        leave.addEventListener('click', () => interruptOnline('結果の確認を中断しました。'));
+        panel.appendChild(leave);
+        document.body.appendChild(panel);
+        waitPanel = panel;
+        waitTimeout = setTimeout(() => {
+          if (waitPanel === panel) interruptOnline('対戦結果を受信できなかったため、中断しました。');
+        }, RESULT_WAIT_MS);
+      }
+
+      function freezeForKO() {
+        koPending = true;
+        cancelAnimationFrame(rafId);
+        activeQuiz = null; quizOverlay.classList.add('hidden');
+        waitForDecision();
+      }
+
+      function localKO() {
+        if (!conn?.open) return interruptOnline('相手との接続が切れました。');
+        const report = {type: 'GAMEOVER', score: playerBoard.score, sentGarbage: playerBoard.sentGarbage};
+        if (!jointKO) {
+          // 旧版との接続では従来の終了通知を使う。
+          conn.send(report);
+          finishGame('lose', '自分の盤面がいっぱいになりました。');
+          return;
+        }
+        freezeForKO();
+        conn.send(report);
+      }
+
+      function showKOResult(winner) {
+        if (winner === 'draw') return finishGame('draw', '両方の盤面が同時にいっぱいになりました。');
+        const won = winner === (isHost ? 'host' : 'guest');
+        finishGame(won ? 'win' : 'lose', won ? '相手の盤面がいっぱいになりました。' : '自分の盤面がいっぱいになりました。');
+      }
+
+      function decideKO(guestOut) {
+        if (!gameRunning || !isHost || !conn?.open) return;
+        const winner = playerBoard.dead ? (guestOut ? 'draw' : 'guest') : 'host';
+        conn.send({type:'KO_RESULT', winner, score:playerBoard.score});
+        showKOResult(winner);
+      }
+
+      function receiveKO(msg) {
+        if (!gameRunning) return;
+        remoteBoard.score = Number(msg.score) || 0; document.getElementById('cpuScore').textContent = remoteBoard.score.toLocaleString();
+        if (!jointKO) return finishGame('win', '相手の盤面がいっぱいになりました。');
+        if (isHost) return decideKO(true);
+        freezeForKO();
+        conn.send({type:'KO_ACK', out:playerBoard.dead, score:playerBoard.score});
+      }
+
+      // 入力時にも直前のフレームから実際に過ぎた時間を含めて判定する。
+      function inputExpired() {
+        if (koPending || timeUpPending) return true;
+        if (timeLimitSeconds > 0 && performance.now() - lastTime >= matchTimeRemainingMs) {
+          beginTimeUp();
+          return true;
+        }
+        return false;
+      }
+
       function beginTimeUp() {
-        if (timeUpPending || !gameRunning) return;
+        if (koPending || timeUpPending || !gameRunning) return;
         matchTimeRemainingMs = 0;
         timeUpPending = true;
         timeUpStartedAt = performance.now();
@@ -1075,13 +1179,14 @@
       function setupConnectionHandlers() {
         if (!conn) return;
         const channel = conn;
+        jointKO = false;
         channel.on('open', () => {
           if (conn !== channel) return;
           if (isHost) {
             sendHostInitAndStart();
           } else {
             document.getElementById('lobbyStatus').textContent = '接続完了！ゲーム開始を待っています…';
-            channel.send({ type: 'JOIN_INFO', level: selectedLevel, syncFinal: true });
+            channel.send({ type: 'JOIN_INFO', level: selectedLevel, syncFinal: true, jointKO: true });
           }
         });
 
@@ -1091,6 +1196,7 @@
           switch (msg.type) {
             case 'INIT':
               if (isHost || gameRunning) return;
+              jointKO = msg.jointKO === true;
               dropSpeedSetting = msg.speed;
               clearThreshold = msg.matchCount;
               activeColorIds = msg.activeColorIds;
@@ -1103,6 +1209,7 @@
             case 'JOIN_INFO':
               if (!isHost) return;
               supportsFinalState = msg.syncFinal === true;
+              jointKO = msg.jointKO === true;
               opponentLevelCache = msg.level;
               document.getElementById('opponentLabel').textContent = `相手 (${getGradeLabel(msg.level)})`;
               break;
@@ -1140,15 +1247,25 @@
               break;
 
             case 'GAMEOVER':
-              if (gameRunning) {
-                finishGame('win');
+              receiveKO(msg);
+              break;
+            case 'KO_ACK':
+              if (gameRunning && jointKO && isHost && koPending) {
+                remoteBoard.score = Number(msg.score) || 0; document.getElementById('cpuScore').textContent = remoteBoard.score.toLocaleString();
+                decideKO(msg.out === true);
               }
               break;
-
+            case 'KO_RESULT':
+              if (gameRunning && jointKO && !isHost && koPending && ['host','guest','draw'].includes(msg.winner)) {
+                remoteBoard.score = Number(msg.score) || 0; document.getElementById('cpuScore').textContent = remoteBoard.score.toLocaleString();
+                showKOResult(msg.winner);
+              }
+              break;
             case 'TIMEUP':
               if (gameRunning && !isHost && timeLimitSeconds > 0) beginTimeUp();
               break;
             case 'TIMEUP_RESULT':
+              if (koPending) return;
               if (isHost) return;
               if (gameRunning) {
                 const gRes = judgeScoreWinner(
@@ -1177,7 +1294,7 @@
         function disconnected() {
           if (conn !== channel) return;
           conn = null;
-          if (gameRunning) finishGame(true, '相手との接続が切れました');
+          if (gameRunning) interruptOnline('相手との接続が切れました。');
           if (!modalResult.classList.contains('hidden')) {
             updateRematchUI();
           } else {
@@ -1194,7 +1311,7 @@
         const matchCount = Number(document.getElementById('selectOnlineMatchCount').value);
         const timeLimit = Number(document.getElementById('selectOnlineTimeLimit').value) || 0;
         const colors = colorCount === 4
-          ? [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5).slice(0, 4).sort((a, b) => a - b)
+          ? sampleIds(5, 4).sort((a, b) => a - b)
           : [0, 1, 2, 3, 4];
 
         dropSpeedSetting = speed;
@@ -1210,7 +1327,7 @@
             matchCount,
             timeLimit,
             activeColorIds: colors,
-            hostLevel: selectedLevel
+            hostLevel: selectedLevel, jointKO: true
           });
         }
         document.getElementById('modalLobby').classList.add('hidden');
@@ -1346,7 +1463,7 @@
       btnCloseRules.addEventListener('click', () => modalRules.classList.add('hidden'));
 
       btnPause.addEventListener('click', () => {
-        if (!gameRunning || gameMode !== 'cpu' || timeUpPending) return;
+        if (!gameRunning || isPaused || gameMode !== 'cpu' || inputExpired()) return;
         if (gameMode === 'cpu') isPaused = true;
         modalPause.classList.remove('hidden');
       });
@@ -1491,7 +1608,7 @@
           clearThreshold = Number(document.getElementById('selectMatchCount').value);
           timeLimitSeconds = Number(document.getElementById('selectTimeLimit').value) || 0;
           activeColorIds = colorCount === 4
-            ? [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5).slice(0, 4).sort((a, b) => a - b)
+            ? sampleIds(5, 4).sort((a, b) => a - b)
             : [0, 1, 2, 3, 4];
           document.getElementById('opponentLabel').textContent = 'CPU';
           document.getElementById('opponentBoardTitle').textContent = 'CPU盤面';
@@ -1517,6 +1634,7 @@
         syncTimer = 0;
         myRematchReady = false;
         oppRematchReady = false;
+        clearDecisionWait();
         timeUpPending = false;
         receivedFinalState = false;
         matchTimeRemainingMs = timeLimitSeconds > 0 ? timeLimitSeconds * 1000 : 0;
@@ -1637,6 +1755,11 @@
         };
       }
 
+      // 正誤表示が閉じ、プレイヤーが操作できるようになるまでCPUも待つ。
+      function cpuWaitingForQuiz() {
+        return gameMode === 'cpu' && cpuDifficulty === 'easy' && activeQuiz !== null;
+      }
+
       function triggerPlayerQuiz(colorId, attackPower) {
         const subj = COLORS[colorId];
         const picked = pickWeightedQuiz(selectedLevel, subj.key);
@@ -1676,6 +1799,9 @@
           choicesEl.appendChild(btn);
         });
 
+        const waiting = cpuWaitingForQuiz();
+        document.getElementById('quizCpuWait').hidden = !waiting;
+        if (waiting) document.getElementById('cpuStatusBadge').textContent = '停止中';
         quizOverlay.classList.remove('hidden');quizOverlay.firstElementChild.scrollTop=0;
       }
 
@@ -1746,6 +1872,9 @@
       }
 
       function finishQuizFeedback() {
+        if (cpuWaitingForQuiz()) {
+          document.getElementById('cpuStatusBadge').textContent = cpuBoard.state === 'QUIZ' ? 'クイズ挑戦中…' : 'プレイ中';
+        }
         quizOverlay.classList.add('hidden');
         activeQuiz = null;
         if (timeUpPending) {
@@ -1785,7 +1914,7 @@
                 board.move(1);
               } else if (board.active.x > board.cpuPlan.x) {
                 board.move(-1);
-              } else {
+              } else if (cpuDifficulty !== 'easy') {
                 board.softDrop();
               }
             }
@@ -1821,6 +1950,7 @@
                   nonGarbageCount += cnt;
                 }
                 board.score += nonGarbageCount * 40 * board.chainCount;
+                updateHUD();
                 if (!board.isCpu) {
                   sfx.clear(board.chainCount);
                   if (board.chainCount >= 2) showBanner('playerBanner', `${board.chainCount} 連鎖！`);
@@ -1897,7 +2027,7 @@
       }
 
       function gameLoop(now) {
-        if (!gameRunning) return;
+        if (!gameRunning || koPending) return;
         const elapsed = Math.max(0, now - lastTime);
         const dt = Math.min(50, elapsed);
         lastTime = now;
@@ -1908,6 +2038,8 @@
             updateMatchTimerUI();
             if (matchTimeRemainingMs <= 0) beginTimeUp();
           }
+          // 表示を閉じたフレームの経過時間をCPUに加算しない。試合と解答の時計は進める。
+          const pauseCpu = cpuWaitingForQuiz();
           if (activeQuiz && !activeQuiz.resolved) {
             activeQuiz.timeLeft -= elapsed;
             const ratio = Math.max(0, activeQuiz.timeLeft / activeQuiz.maxTime);
@@ -1921,7 +2053,7 @@
           }
 
           if (gameMode === 'cpu') {
-            if (cpuBoard.state === 'QUIZ') {
+            if (!pauseCpu && cpuBoard.state === 'QUIZ') {
               cpuQuizTimer -= elapsed;
               if (cpuQuizTimer <= 0) {
                 const rate = cpuDifficulty === 'hard' ? 0.80 : cpuDifficulty === 'normal' ? 0.55 : 0.35;
@@ -1954,7 +2086,7 @@
                 updateHUD();
               }
             }
-            if (!timeUpPending) updateBoard(cpuBoard, dt);
+            if (!pauseCpu && !timeUpPending) updateBoard(cpuBoard, dt);
           } else {
             syncTimer += dt;
             if (syncTimer >= 120) {
@@ -1966,9 +2098,7 @@
           if (!timeUpPending) updateBoard(playerBoard, dt);
 
           if (playerBoard.dead) {
-            if (gameMode === 'online' && conn && conn.open) {
-              conn.send({ type: 'GAMEOVER' });
-            }
+            if (gameMode === 'online') return localKO();
             finishGame(false);
             return;
           }
@@ -1989,6 +2119,7 @@
               return;
             } else {
               // 回答中の問題と最終スコアを確定してからホストが判定する。
+              if (!isHost) waitForDecision();
               if (isHost && !waitingForFinalState(remoteBoard.state === 'QUIZ')) {
                 const res = judgeScoreWinner(
                   playerBoard.score,
@@ -2012,6 +2143,7 @@
       }
 
       function finishGame(resultOrBool, reasonText = '') {
+        clearDecisionWait();
         const outcome = resultOrBool === true ? 'win' : (resultOrBool === false ? 'lose' : resultOrBool);
         if (!gameRunning) return;
         stopGame();
@@ -2022,7 +2154,7 @@
         if (outcome === 'win') sfx.win();
         else if (outcome === 'lose') sfx.lose();
 
-        if (playerBoard.score > bestScore) {
+        if (outcome !== 'stop' && playerBoard.score > bestScore) {
           bestScore = playerBoard.score;
           try { localStorage.setItem('dropQuizBestScore', String(bestScore)); } catch (e) {}
           document.getElementById('bestScoreText').textContent = `ベストスコア: ${bestScore.toLocaleString()}`;
@@ -2030,7 +2162,11 @@
 
         const badge = document.getElementById('resultBadge');
         const title = document.getElementById('resultTitle');
-        if (outcome === 'win') {
+        if (outcome === 'stop') {
+          badge.textContent = '対戦中断';
+          badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black mb-2 bg-slate-800 text-cyan-300';
+          title.textContent = reasonText + ' 勝敗はつきません。';
+        } else if (outcome === 'win') {
           badge.textContent = 'VICTORY!';
           badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black mb-2 bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
           title.textContent = reasonText ? `🎉 勝利！（${reasonText}）` : '🎉 あなたの勝ち！';
@@ -2215,7 +2351,7 @@
           }
           return;
         }
-        if (timeUpPending || playerBoard.state !== 'FALLING') return;
+        if (inputExpired() || playerBoard.state !== 'FALLING') return;
 
         switch (e.key) {
           case 'ArrowLeft': e.preventDefault(); playerBoard.move(-1); break;
@@ -2234,7 +2370,7 @@
         const el = document.getElementById(id);
         el.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          if (!gameRunning || isPaused || timeUpPending || playerBoard.state !== 'FALLING') return;
+          if (!gameRunning || isPaused || inputExpired() || playerBoard.state !== 'FALLING') return;
           fn();
           updateHUD();
         });

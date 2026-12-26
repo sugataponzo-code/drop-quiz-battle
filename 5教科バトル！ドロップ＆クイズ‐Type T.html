@@ -797,6 +797,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
         <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden mb-3">
           <div id="quizTimerBar" class="h-full bg-gradient-to-r from-cyan-400 to-fuchsia-400 transition-all duration-75" style="width:100%"></div>
         </div>
+        <div id="quizCpuWait" hidden style="margin:-2px 0 6px;color:#99f6e4;font-size:11px;font-weight:700;line-height:1.4">Ⅱ　CPU停止中</div>
         <p id="quizQuestion" class="text-sm sm:text-base font-bold text-white leading-relaxed mb-3"></p>
         <div id="quizChoices" class="grid grid-cols-1 gap-2"></div>
         <div id="quizFeedback" class="hidden mt-3 p-2.5 rounded-xl text-xs leading-relaxed border"></div>
@@ -865,7 +866,7 @@ canvas,img,svg{display:block;vertical-align:middle}img{max-width:100%;height:aut
 <li><strong>光る穴と連鎖</strong>　あと1マスでそろう段は金色に光ります。消去後はグミが1粒ずつ真下に落ち、次の段がそろうと連鎖！ まとめて1問出題します。</li>
 <li><strong>★ お助け（Hキー）</strong>　累計3問正解で1個、最大2個。最下段に近い光る穴を自動で埋めます。光る穴がないときは操作中のグミをNEXTの先頭に戻し、1粒を自由に落とせます。</li>
           <li><strong>基本操作</strong>：8種類のグミを移動・回転させて横1列（9マス）を揃えて消します。<strong>ホールド</strong>（一時保管）、<strong>ハードドロップ</strong>（一気に落下）、<strong>ゴースト</strong>（落下位置の枠）が使えます。</li>
-          <li><strong>クイズ攻撃</strong>：1ライン以上消すたびに選んだジャンルの4択クイズが1問出題されます（制限10秒）。回答中は自分の盤面だけ停止します。</li>
+          <li><strong>クイズ攻撃</strong>：1ライン以上消すたびに選んだジャンルの4択クイズが1問出題されます（制限10秒）。回答中は自分の盤面が止まります。CPU戦の「よわい」では、正誤表示が終わるまでCPUも止まります。</li>
           <li><strong>5教科ミックス</strong>では、国語・算数／数学・理科・社会・英語から自動で出題します。小1から選んだ学年までが範囲です。たとえば「中2まで」なら、中2を中心に小1〜中2の800問から出題します。</li>
           <li><strong>相殺と送信</strong>：正解すると連鎖を含む合計消去数（1行=1 / 2行=2 / 3行=4 / 4行以上=6＋コンボ）に応じた威力で、まず自分の予告ラインを相殺し、余りを相手へせり上がりブロックとして送ります。</li>
           <li><strong>試合時間と勝敗</strong>：無制限・1分・3分から選択可能。残り15秒以下で赤点滅します。時間切れ時にクイズ回答中なら結果を待ってから、スコア → 送信ライン数の順で勝敗を決めます（完全同点は引き分け）。</li>
@@ -1657,8 +1658,101 @@ if(row.filter(Boolean).length===COLS-1){
       let receivedFinalState = false;
       let timeUpStartedAt = 0;
 
+      // 両者の積み上がりを集め、ホストが一度だけ裁定する。
+      let jointKO = false;
+      let koPending = false;
+      let waitTimeout = null;
+      let waitPanel = null;
+      const RESULT_WAIT_MS = 18000; // ホストの最終得点待ち15秒に通信の猶予を加える
+
+      function clearDecisionWait() {
+        clearTimeout(waitTimeout);
+        waitTimeout = null;
+        waitPanel?.remove();
+        waitPanel = null;
+        koPending = false;
+      }
+
+      function interruptOnline(reason) {
+        if (!gameRunning || playMode !== 'online') return;
+        cleanupPeer();
+        finishGame('stop', reason);
+      }
+
+      function waitForDecision() {
+        if (waitTimeout !== null || !gameRunning) return;
+        const panel = document.createElement('div');
+        panel.id = 'decisionWait';
+        panel.setAttribute('role', 'status');
+        panel.style.cssText = 'position:fixed;z-index:55;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#0f2037;color:#fff;border:1px solid #5798a9;border-radius:14px;width:min(92vw,320px);text-align:center;padding:12px;font-size:14px;font-weight:700;box-shadow:0 6px 24px #02061766';
+        panel.textContent = '対戦結果を確認中…（最大18秒）';
+        const leave = document.createElement('button');
+        leave.type = 'button';
+        leave.textContent = '勝敗をつけずに中断';
+        leave.style.cssText = 'display:block;margin:9px auto 0;padding:9px 15px;background:#334967;color:white;border-radius:9px;font-size:13px';
+        leave.addEventListener('click', () => interruptOnline('結果の確認を中断しました。'));
+        panel.appendChild(leave);
+        document.body.appendChild(panel);
+        waitPanel = panel;
+        waitTimeout = setTimeout(() => {
+          if (waitPanel === panel) interruptOnline('対戦結果を受信できなかったため、中断しました。');
+        }, RESULT_WAIT_MS);
+      }
+
+      function freezeForKO() {
+        koPending = true;
+        cancelAnimationFrame(rafId);
+        clearQuizTimers(); $('modalQuiz').classList.add('hidden');
+        waitForDecision();
+      }
+
+      function localKO() {
+        if (!conn?.open) return interruptOnline('相手との接続が切れました。');
+        const report = {type: 'GAMEOVER', score: playerBoard.score, sentGarbage: playerBoard.sentGarbage};
+        if (!jointKO) {
+          // 旧版との接続では従来の終了通知を使う。
+          conn.send(report);
+          finishGame('lose', '自分の盤面がいっぱいになりました。');
+          return;
+        }
+        freezeForKO();
+        conn.send(report);
+      }
+
+      function showKOResult(winner) {
+        if (winner === 'draw') return finishGame('draw', '両方の盤面が同時にいっぱいになりました。');
+        const won = winner === (isHost ? 'host' : 'guest');
+        finishGame(won ? 'win' : 'lose', won ? '相手の盤面がいっぱいになりました。' : '自分の盤面がいっぱいになりました。');
+      }
+
+      function decideKO(guestOut) {
+        if (!gameRunning || !isHost || !conn?.open) return;
+        const winner = playerBoard.isGameOver ? (guestOut ? 'draw' : 'guest') : 'host';
+        conn.send({type:'KO_RESULT', winner, score:playerBoard.score});
+        showKOResult(winner);
+      }
+
+      function receiveKO(msg) {
+        if (!gameRunning) return;
+        if (remoteState) remoteState.score = Number(msg.score) || 0;
+        if (!jointKO) return finishGame('win', '相手の盤面がいっぱいになりました。');
+        if (isHost) return decideKO(true);
+        freezeForKO();
+        conn.send({type:'KO_ACK', out:playerBoard.isGameOver, score:playerBoard.score});
+      }
+
+      // 入力時にも直前のフレームから実際に過ぎた時間を含めて判定する。
+      function inputExpired() {
+        if (koPending || timeUpPending) return true;
+        if (selectedTimeLimit > 0 && performance.now() - lastFrameTs >= remainingSec * 1000) {
+          beginTimeUp();
+          return true;
+        }
+        return false;
+      }
+
       function beginTimeUp() {
-        if (timeUpPending || !gameRunning) return;
+        if (koPending || timeUpPending || !gameRunning) return;
         remainingSec = 0;
         timeUpPending = true;
         timeUpStartedAt = performance.now();
@@ -1871,6 +1965,7 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
         remoteState = playMode === 'online' ? { rows: null, score: 0, lines: 0, sentGarbage: 0, isQuizzing: false } : null;
 
         remainingSec = selectedTimeLimit;
+        clearDecisionWait();
         timeUpPending = false;
         receivedFinalState = false;
         isPaused = false;
@@ -1913,7 +2008,7 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
       }
 
       function checkTimeUpResolution() {
-        if (!timeUpPending || !gameRunning) return;
+        if (koPending || !timeUpPending || !gameRunning) return;
         if (playerBoard.isQuizzing) return;
 
         if (playMode === 'solo') {
@@ -1927,7 +2022,7 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
           return;
         }
         if (playMode === 'online') {
-          if (!isHost) return; // ホストが両者のクイズ確定を待ってTIMEUP_RESULTを送信
+          if (!isHost) return waitForDecision();
           if (waitingForFinalState(remoteState?.isQuizzing)) return;
           const oppScore = remoteState ? remoteState.score : 0;
           const oppSent = remoteState ? remoteState.sentGarbage : 0;
@@ -1949,6 +2044,7 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
       }
 
       function finishGame(outcome, reasonText) {
+        clearDecisionWait();
         if (!gameRunning) return;
         gameRunning = false;
         isPaused = false;
@@ -1971,7 +2067,11 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
           $('resOppScoreBox').classList.remove('hidden');
           const oppScore = playMode === 'cpu' ? (cpuBoard ? cpuBoard.score : 0) : (remoteState ? remoteState.score : 0);
           $('resOppScore').textContent = oppScore.toLocaleString();
-          if (outcome === 'win') {
+          if (outcome === 'stop') {
+            $('resEmoji').textContent = '⏸';
+            $('resTitle').textContent = '対戦中断';
+            $('resTitle').className = 'text-2xl font-extrabold text-cyan-300 mb-1';
+          } else if (outcome === 'win') {
             $('resEmoji').textContent = '🏆';
             $('resTitle').textContent = 'YOU WIN!';
             $('resTitle').className = 'text-2xl font-extrabold text-amber-300 mb-1';
@@ -1995,8 +2095,10 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
         $('resSent').textContent = String(playerBoard.sentGarbage);
         const pct = playerBoard.quizTotal > 0 ? Math.round((playerBoard.quizCorrect / playerBoard.quizTotal) * 100) : 0;
         $('resQuizAcc').textContent = `${playerBoard.quizCorrect} / ${playerBoard.quizTotal} (${pct}%)`;
+        if (!playerBoard.quizTotal) $('resQuizAcc').textContent = '回答なし';
         $('resRematchNote').textContent = '';
-        $('btnRematch').disabled = false;
+        if (outcome === 'stop') $('resRematchNote').textContent = '勝敗はつきません。タイトルへ戻ってください。';
+        $('btnRematch').disabled = outcome === 'stop';
         $('btnRematch').textContent = playMode === 'online' ? '同じ部屋で再戦する' : playerBoard.practice ? 'もう一度練習する' : 'もう一度遊ぶ';
         $('modalResult').classList.remove('hidden');
       }
@@ -2012,10 +2114,14 @@ $('gumHelp').disabled=!n||playerBoard.isQuizzing||isPaused||timeUpPending;
         activeQuiz = null;
       }
 
+      // 正誤表示が閉じ、プレイヤーが操作できるようになるまでCPUも待つ。
+      function cpuWaitingForQuiz() {
+        return playMode === 'cpu' && selectedCpuLevel === 'easy' && activeQuiz !== null;
+      }
+
       function triggerPlayerQuiz(linesCleared, power) {
         if (!gameRunning || playerBoard.isQuizzing) return;
         playerBoard.isQuizzing = true;
-        playerBoard.quizTotal += 1;
         if (playMode === 'online') sendOnlineState();
 
         const qObj = pickQuestion(selectedGenre, selectedDifficulty);
@@ -2051,6 +2157,7 @@ if(playerBoard.chain>1)$('quizPowerTag').textContent=playerBoard.chain+'連鎖�
         $('quizTimerText').textContent = '10.0s';
         $('quizTimerBar').style.width = '100%';
         $('quizFeedback').classList.add('hidden');
+        $('quizCpuWait').hidden = !cpuWaitingForQuiz();
         $('modalQuiz').classList.remove('hidden');
         $('modalQuiz').firstElementChild.scrollTop = 0;
 
@@ -2071,6 +2178,7 @@ if(playerBoard.chain>1)$('quizPowerTag').textContent=playerBoard.chain+'連鎖�
         if (!gameRunning || !activeQuiz || activeQuiz.answered) return;
         if (performance.now() >= quizEndTime) chosenIdx = -1;
         activeQuiz.answered = true;
+        playerBoard.quizTotal += 1; // 回答・時間切れで確定した問題だけを数える
         clearInterval(quizTickId);
 
         const { qObj, linesCleared, power } = activeQuiz;
@@ -2163,7 +2271,7 @@ if(playerBoard.chain>1)$('quizPowerTag').textContent=playerBoard.chain+'連鎖�
       // 8. CPU AI ロジック
       // ============================================================
       function updateCpu(dtMs) {
-        if (!cpuBoard || cpuBoard.isGameOver) return;
+        if (!cpuBoard || cpuBoard.isGameOver || cpuWaitingForQuiz()) return;
 
         if (cpuBoard.isQuizzing) {
           cpuQuizTimer -= dtMs;
@@ -2189,13 +2297,15 @@ if(playerBoard.chain>1)$('quizPowerTag').textContent=playerBoard.chain+'連鎖�
           return;
         }
 
-        const stepMs = selectedCpuLevel === 'easy' ? 1150 : selectedCpuLevel === 'hard' ? 460 : 760;
+        if (!cpuBoard.active) return;
+        const easy = selectedCpuLevel === 'easy';
+        // 練習用CPUは置き場所を一度決めた後、1段ずつ下げる。
+        const descending = easy && cpuBoard.active.aimed;
+        const stepMs = descending ? 230 : easy ? 1150 : selectedCpuLevel === 'hard' ? 460 : 760;
         cpuThinkTimer += dtMs;
         if (cpuThinkTimer < stepMs) return;
         cpuThinkTimer = 0;
-
-        // 簡易ヒューリスティックで良さそうな回転・列を選んで落とす
-        if (cpuBoard.active) {
+        if (!descending) {
           let bestX = cpuBoard.active.x;
           let bestRot = 0;
           let bestScore = -1e9;
@@ -2222,15 +2332,22 @@ if(playerBoard.chain>1)$('quizPowerTag').textContent=playerBoard.chain+'連鎖�
 
 for(let i=0;i<bestRot;i++)cpuBoard.active.matrix=rotateMatrixCW(cpuBoard.active.matrix);
           cpuBoard.active.x = bestX;
-          const res = cpuBoard.hardDrop();
-          if (res && res.linesCleared > 0) {
-            cpuBoard.isQuizzing = true;
-            cpuPendingAttack = res.power;
-            cpuQuizTimer = selectedCpuLevel === 'easy' ? 3200 : selectedCpuLevel === 'hard' ? 1700 : 2400;
-          }
-          if (cpuBoard.isGameOver) {
-            finishGame('win', 'CPUが積み上がりました！あなたの勝利です！');
-          }
+          if (easy) cpuBoard.active.aimed = true;
+        }
+        let res;
+        if (easy) {
+          if (cpuBoard.softDrop()) return;
+          res = cpuBoard.lockActive();
+        } else {
+          res = cpuBoard.hardDrop();
+        }
+        if (res && res.linesCleared > 0) {
+          cpuBoard.isQuizzing = true;
+          cpuPendingAttack = res.power;
+          cpuQuizTimer = selectedCpuLevel === 'easy' ? 3200 : selectedCpuLevel === 'hard' ? 1700 : 2400;
+        }
+        if (cpuBoard.isGameOver) {
+          finishGame('win', 'CPUが積み上がりました！あなたの勝利です！');
         }
       }
 
@@ -2249,15 +2366,13 @@ playerBoard.fx={...res,elapsed:0};
           SFX.drop();
         }
         if (playerBoard.isGameOver) {
-          if (playMode === 'online' && conn && conn.open) {
-            conn.send({ type: 'GAMEOVER', score: playerBoard.score, sentGarbage: playerBoard.sentGarbage });
-          }
+          if (playMode === 'online') return localKO();
           finishGame(playMode === 'solo' ? 'solo_over' : 'lose', 'ブロックが一番上まで積み上がりました');
         }
       }
 
       function gameLoop(ts) {
-        if (!gameRunning) return;
+        if (!gameRunning || koPending) return;
         const elapsed = Math.max(0, ts - lastFrameTs);
         const dt = Math.min(80, elapsed);
         lastFrameTs = ts;
@@ -2290,7 +2405,7 @@ if(gameRunning&&playerBoard.fx){
           updateHud();
         }
 
-        if (gameRunning) {
+        if (gameRunning && !koPending) {
           rafId = requestAnimationFrame(gameLoop);
         }
       }
@@ -2440,6 +2555,7 @@ if(gameRunning&&playerBoard.fx){
       function setupOnlineConnection() {
         if (!conn) return;
         const channel = conn;
+        jointKO = false;
         let matchStarted = false;
         let receivedSettings = false;
         channel.on('open', () => {
@@ -2452,6 +2568,7 @@ if(gameRunning&&playerBoard.fx){
             timeLimit: selectedTimeLimit,
             speed: selectedSpeed,
             hostDifficulty: selectedDifficulty,
+            jointKO: true,
             hostGrade: selectedGenre === 'school' ? selectedGrade : null
           });
         });
@@ -2461,6 +2578,7 @@ if(gameRunning&&playerBoard.fx){
           switch (msg.type) {
             case 'INIT': {
               if (isHost || receivedSettings) return;
+              jointKO = msg.jointKO === true;
               receivedSettings = true;
               if (!Object.prototype.hasOwnProperty.call(GENRE_META, msg.genre) ||
                   (msg.genre === 'school' && !GRADE_ORDER.includes(msg.hostGrade))) {
@@ -2491,6 +2609,7 @@ if(gameRunning&&playerBoard.fx){
                 return;
               }
               supportsFinalState = msg.syncFinal === true;
+              jointKO = msg.jointKO === true;
               opponentDifficulty = msg.difficulty || null;
               opponentGrade = msg.grade || null;
               playMode = 'online';
@@ -2515,16 +2634,25 @@ if(gameRunning&&playerBoard.fx){
               }
               break;
             case 'GAMEOVER':
-              if (remoteState) {
-                remoteState.score = Number(msg.score) || remoteState.score;
-                remoteState.sentGarbage = Number(msg.sentGarbage) || remoteState.sentGarbage;
+              receiveKO(msg);
+              break;
+            case 'KO_ACK':
+              if (gameRunning && jointKO && isHost && koPending) {
+                if (remoteState) remoteState.score = Number(msg.score) || 0;
+                decideKO(msg.out === true);
               }
-              finishGame('win', '相手のブロックが積み上がりました！あなたの勝利です！');
+              break;
+            case 'KO_RESULT':
+              if (gameRunning && jointKO && !isHost && koPending && ['host','guest','draw'].includes(msg.winner)) {
+                if (remoteState) remoteState.score = Number(msg.score) || 0;
+                showKOResult(msg.winner);
+              }
               break;
             case 'TIMEUP':
               if (gameRunning && !isHost && selectedTimeLimit > 0) beginTimeUp();
               break;
             case 'TIMEUP_RESULT':
+              if (koPending) return;
               if (!gameRunning || isHost) return;
               if (remoteState) {
                 remoteState.score = Number(msg.hostScore) || 0;
@@ -2551,7 +2679,7 @@ if(gameRunning&&playerBoard.fx){
           if (conn !== channel) return;
           conn = null;
           guestConfigured = false;
-          if (gameRunning) finishGame('win', '相手の接続が切れました');
+          if (gameRunning) interruptOnline('相手との接続が切れました。');
           if (!$('modalResult').classList.contains('hidden')) {
             $('btnRematch').disabled = true;
             $('resRematchNote').textContent = '相手との接続が切れました。タイトルへ戻ってください。';
@@ -2697,7 +2825,7 @@ if(gameRunning&&playerBoard.fx){
         guestConfigured = false;
         $('btnGuestReady').disabled = true;
         conn.send({
-          type: 'JOIN_INFO', syncFinal: true,
+          type: 'JOIN_INFO', syncFinal: true, jointKO: true,
           difficulty: selectedDifficulty,
           grade: selectedGenre === 'school' ? selectedGrade : null
         });
@@ -2715,7 +2843,7 @@ if(gameRunning&&playerBoard.fx){
       $('btnCloseRules').addEventListener('click', () => $('modalRules').classList.add('hidden'));
 
       $('btnPause').addEventListener('click', () => {
-        if (!gameRunning || playMode === 'online' || playerBoard.isQuizzing) return;
+        if (!gameRunning || isPaused || playMode === 'online' || playerBoard.isQuizzing || inputExpired()) return;
         isPaused = true;
         $('modalPause').classList.remove('hidden');
       });
@@ -2768,26 +2896,26 @@ if(gameRunning&&playerBoard.fx){
 
       // プレイヤー操作アクション
       function actMove(dx) {
-        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (!gameRunning || isPaused || inputExpired() || !playerBoard || playerBoard.isQuizzing) return;
         if (playerBoard.move(dx)) { SFX.move(); renderMainBoard($('canvasPlayer'), playerBoard); }
       }
       function actSoftDrop() {
-        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (!gameRunning || isPaused || inputExpired() || !playerBoard || playerBoard.isQuizzing) return;
         if (playerBoard.softDrop()) { updateHud(); renderMainBoard($('canvasPlayer'), playerBoard); }
       }
       function actHardDrop() {
-        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (!gameRunning || isPaused || inputExpired() || !playerBoard || playerBoard.isQuizzing) return;
         const res = playerBoard.hardDrop();
         handlePlayerLockResult(res);
         renderMainBoard($('canvasPlayer'), playerBoard);
         updateHud();
       }
       function actRotate(dir) {
-        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (!gameRunning || isPaused || inputExpired() || !playerBoard || playerBoard.isQuizzing) return;
         if (playerBoard.rotate(dir)) { SFX.rotate(); renderMainBoard($('canvasPlayer'), playerBoard); }
       }
       function actHold() {
-        if (!gameRunning || timeUpPending || isPaused || !playerBoard || playerBoard.isQuizzing) return;
+        if (!gameRunning || isPaused || inputExpired() || !playerBoard || playerBoard.isQuizzing) return;
         if (playerBoard.hold()) {
           if(playerBoard.isGameOver){handlePlayerLockResult({linesCleared:0});return;}
           SFX.hold(); renderHoldAndNext(playerBoard); renderMainBoard($('canvasPlayer'), playerBoard); }
@@ -2819,7 +2947,7 @@ if(gameRunning&&playerBoard.fx){
       $('ctrlHardDrop').addEventListener('click', actHardDrop);
       $('ctrlHold').addEventListener('click', actHold);
 function useStar(){
- if(!gameRunning||isPaused||timeUpPending||playerBoard.isQuizzing||!playerBoard.stars)return;
+ if(!gameRunning||isPaused||inputExpired()||playerBoard.isQuizzing||!playerBoard.stars)return;
  const res=playerBoard.help();
  if(!res){showToast('グミを動かしてから使おう');return}
  if(res.single){renderHoldAndNext(playerBoard);showToast('★ 1粒を好きな場所へ');}
@@ -2831,7 +2959,7 @@ $('gumHelp').addEventListener('click',useStar);
       window.addEventListener('keydown', (e) => {
         if (!gameRunning) return;
         if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
-          if (playMode !== 'online' && !playerBoard.isQuizzing) {
+          if (playMode !== 'online' && !playerBoard.isQuizzing && (isPaused || !inputExpired())) {
             isPaused = !isPaused;
             $('modalPause').classList.toggle('hidden', !isPaused);
             if (!isPaused) lastFrameTs = performance.now();
